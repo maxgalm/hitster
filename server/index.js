@@ -77,9 +77,10 @@ const wss = new WebSocketServer({
 const send = (ws, message) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message)); };
 function sendView(ws) {
   if (!ws.role) return;
-  const state = rules.view(game, ws.role, ws.playerId);
-  if (ws.role !== "player") {
-    state.online = new Set([...clients].map((c) => c.playerId).filter(Boolean)).size;
+  const online = ws.role === "player" ? null : new Set([...clients].map((c) => c.playerId).filter(Boolean));
+  const state = rules.view(game, ws.role, ws.playerId, Date.now(), online);
+  if (online) {
+    state.online = online.size;
     state.url = serverUrl(PORT);
   }
   if (ws.role === "host") state.deck = DECK_URL;
@@ -216,6 +217,7 @@ setInterval(() => {
     if (!ws.alive) { ws.terminate(); continue; }
     ws.alive = false;
     ws.ping();
+    send(ws, { t: "ping" }); // the page itself can't see the line above
   }
 }, 20_000).unref();
 

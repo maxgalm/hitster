@@ -103,7 +103,7 @@ These steps are for the master.
 3. Send your own guess if you are playing along. Don't look at Spotify or the lock screen: they show the title.
 4. Tap **Close answers** when most people have answered. A time limit does this by itself.
 5. Compare the title, artist and year with the printed card, and correct them if needed. Tap **Reveal to everyone**.
-6. Wait until players have marked their fields, then tap **Finish turn**. New bingos are announced to everyone.
+6. A yellow box names the players who are still choosing. Wait until it says **Everyone is done**, then tap **Finish turn**. You can also tap **Finish turn anyway**, but then those players lose their field for this turn. New bingos are announced to everyone.
 
 **Music controls** lets you pause, resume, restart the song or choose another speaker.
 
@@ -154,6 +154,7 @@ The final ranking counts bingos first, then correct guesses, then the longest st
 | The address in the terminal is wrong | Start with `LAN_IP=192.168.x.x npm start`, using the laptop's real address. |
 | The address stopped working | It changes with the Wi-Fi. Restart with `npm start` and use the new QR codes. |
 | "Too many wrong codes" | Wait one minute, then try again. |
+| A player can't enter anything | Check that the answers are still open. If so, reload the page: the player keeps the name and board. |
 | Spotify shows a redirect URI error | The redirect URI in the Spotify dashboard must match the scanner page exactly, including the final `/`. |
 | Spotify doesn't allow the account | It needs Premium and must be listed under User Management. Tap **Use another Spotify account** to switch. |
 | No Spotify player found | Open Spotify, play any song for a second, go back and tap **Refresh list**. |

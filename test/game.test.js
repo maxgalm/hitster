@@ -123,3 +123,19 @@ test("names are unique, seats limited to 150, categories distinct", () => {
   g.join(other, "Ann");
   assert.throws(() => g.join(other, " ann "), /taken/);
 });
+
+test("the master sees who is still choosing and may finish anyway", () => {
+  const { game, ann } = setup();
+  g.startRound(game, { color: "blue" });
+  g.answer(game, ann.id, "Queen");
+  g.lock(game);
+  g.reveal(game, {});
+  const waiting = (online) => g.view(game, "host", game.hostId, Date.now(), online).waitingFor;
+  assert.deepEqual(waiting(new Set([ann.id])), [{ name: "Ann", away: false }]);
+  assert.deepEqual(waiting(new Set()), [{ name: "Ann", away: true }]);
+  g.judge(game, ann.id, true);
+  assert.equal(waiting().length, 1, "still has to mark a field");
+  assert.equal(g.view(game, "player", ann.id).waitingFor, undefined);
+  g.finishTurn(game);
+  assert.equal(game.phase, "idle");
+});

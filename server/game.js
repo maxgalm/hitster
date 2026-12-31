@@ -176,7 +176,8 @@ export function ranking(game) {
 }
 
 // What one device may see. The solution never leaves the server before it should.
-export function view(game, role, id, now = Date.now()) {
+// "online" holds the ids of connected players, if known.
+export function view(game, role, id, now = Date.now(), online = null) {
   const all = Object.values(game.players);
   const { round, phase } = game;
   const isHost = role === "host";
@@ -193,7 +194,9 @@ export function view(game, role, id, now = Date.now()) {
     out.code = game.code;
     out.answered = all.filter((p) => p.answer !== null).length;
     out.correct = all.filter((p) => p.correct).length;
-    out.waiting = all.filter((p) => phase === "reveal" && (p.correct === null || canMark(game, p))).length;
+    const waiting = all.filter((p) => phase === "reveal" && (p.correct === null || canMark(game, p)));
+    out.waiting = waiting.length;
+    if (isHost) out.waitingFor = waiting.map((p) => ({ name: p.name, away: online !== null && !online.has(p.id) }));
     if (phase === "lobby") out.names = all.map((p) => p.name);
   }
   const p = game.players[id];

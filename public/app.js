@@ -32,11 +32,13 @@ let color = store.get("color");            // master's choice for the next turn
 let seconds = store.get("seconds") ?? "0";
 
 // ---------- connection ----------
-let ws, retry = 0, retryTimer;
+let ws, retry = 0, retryTimer, lastHeard = 0;
 function connect() {
   clearTimeout(retryTimer);
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  lastHeard = Date.now();
+  const mine = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.onopen = () => {
+    if (mine !== ws) return mine.close();
     retry = 0;
     document.getElementById("offline").hidden = true;
     if (role === "host") send("host", { key: store.get("hostKey") });
@@ -45,6 +47,8 @@ function connect() {
     else entry();
   };
   ws.onmessage = ({ data }) => {
+    if (mine !== ws) return;
+    lastHeard = Date.now();
     const m = JSON.parse(data);
     if (m.t === "error") return toast(m.message);
     if (m.t === "joined") return store.set("playerId", m.id);
@@ -56,6 +60,7 @@ function connect() {
     if (m.t === "state") receive(m.state);
   };
   ws.onclose = () => {
+    if (mine !== ws) return; // already replaced
     document.getElementById("offline").hidden = false;
     // Spread out reconnects, so 150 phones don't all return in the same instant.
     retryTimer = setTimeout(connect, Math.min(8000, 500 * 2 ** retry++) * (0.5 + Math.random() / 2));
@@ -65,9 +70,20 @@ const send = (t, more = {}) => {
   if (ws.readyState !== WebSocket.OPEN) return toast("Not connected. Try again in a moment.");
   ws.send(JSON.stringify({ t, ...more }));
 };
+// A phone that slept or changed Wi-Fi can hold a dead connection that still counts as open.
+// The server says something at least every 20 seconds, so silence means it is gone.
+function checkConnection(limit) {
+  if (document.hidden || Date.now() - lastHeard < limit) return;
+  const old = ws;
+  connect();
+  old.close();
+}
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && ws.readyState === WebSocket.CLOSED) connect();
+  if (document.hidden) return;
+  if (ws.readyState === WebSocket.CLOSED) connect();
+  else checkConnection(25_000);
 });
+setInterval(() => checkConnection(45_000), 5000);
 
 function receive(next) {
   const newStep = !state || state.turn !== next.turn || state.phase !== next.phase;
@@ -165,6 +181,18 @@ function resultPanel() {
   return `<div class="panel good" role="status"><h2>Correct!</h2>${said}<p>${next}</p></div>`;
 }
 
+// Players who haven't judged their answer or marked their field yet. The master may go on anyway.
+function waitingPanel() {
+  const list = state.waitingFor;
+  if (!list.length) return `<div class="panel"><h2>Everyone is done</h2><button class="main" data-do="finish">Finish turn</button></div>`;
+  const here = list.filter((p) => !p.away);
+  const names = [...here, ...list.filter((p) => p.away)];
+  return `<div class="panel ${here.length ? "wait" : ""}"><h2>${here.length ? `Wait: ${plural(here.length, "player")} still choosing` : "Everyone connected is done"}</h2>
+    <ul class="names">${names.slice(0, 12).map((p) => `<li>${esc(p.name)}${p.away ? " (not connected)" : ""}</li>`).join("")}${names.length > 12 ? `<li>and ${names.length - 12} more</li>` : ""}</ul>
+    ${here.length ? "<p>If you finish now, they can't mark a field for this turn.</p>" : ""}
+    <button class="${here.length ? "" : "main"}" data-do="finish">${here.length ? "Finish turn anyway" : "Finish turn"}</button></div>`;
+}
+
 function finalPanel() {
   const mine = state.me && state.ranking.find((p) => p.name === state.me.name);
   const top = (key) => {
@@ -189,18 +217,53 @@ function qr(text) {
   return `<div class="qr">${q.createSvgTag({ scalable: true, margin: 12, cellSize: 4 })}</div>`;
 }
 
+// ---------- updating the page ----------
+// Updates arrive while people type or have a dropdown open. Replacing such a field closes the
+// keyboard or the dropdown, so within one step only the parts that differ are changed.
+let shown = null;
+function show(html, step) {
+  if (step !== shown) app.innerHTML = html;
+  else {
+    const next = document.createElement("template");
+    next.innerHTML = html;
+    patch(app, next.content);
+  }
+  shown = step;
+}
+const chosen = (el) => (el.matches("select") ? (el.querySelector("option[selected]") ?? el.options[0])?.value : el.getAttribute("value"));
+function patch(old, next) {
+  const before = [...old.childNodes];
+  const after = [...next.childNodes];
+  before.slice(after.length).forEach((n) => n.remove());
+  after.forEach((b, i) => {
+    const a = before[i];
+    if (!a) return old.append(b);
+    if (a.isEqualNode(b)) return;
+    if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || a.id !== b.id || a.dataset?.do !== b.dataset?.do) return a.replaceWith(b);
+    if (a.nodeType !== Node.ELEMENT_NODE) { a.nodeValue = b.nodeValue; return; }
+    const value = a.matches("input, select") && chosen(a) !== chosen(b) ? chosen(b) ?? "" : null;
+    for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+    for (const { name, value: v } of [...b.attributes]) if (a.getAttribute(name) !== v) a.setAttribute(name, v);
+    patch(a, b);
+    if (value !== null && a.value !== value) a.value = value;
+  });
+}
+
 // ---------- screens ----------
 function entry() {
+  show(entryScreen(), "entry");
+}
+function entryScreen() {
   if (role === "host") {
-    app.innerHTML = `<h1>Beatgrid</h1><div class="panel"><h2>Open the master link</h2><p>Scan the code shown in the laptop's terminal window to run the game from this phone.</p></div>`;
-  } else if (role === "screen") {
-    app.innerHTML = `<h1>Beatgrid</h1><div class="panel"><h2>Open the big screen link</h2><p>Use the full link from the master's screen. It includes the game code.</p></div>`;
-  } else {
-    app.innerHTML = `<h1>Beatgrid</h1><form class="panel" data-do="join">
+    return `<h1>Beatgrid</h1><div class="panel"><h2>Open the master link</h2><p>Scan the code shown in the laptop's terminal window to run the game from this phone.</p></div>`;
+  }
+  if (role === "screen") {
+    return `<h1>Beatgrid</h1><div class="panel"><h2>Open the big screen link</h2><p>Use the full link from the master's screen. It includes the game code.</p></div>`;
+  }
+  return `<h1>Beatgrid</h1><form class="panel" data-do="join">
       ${field("code", "Game code", `class="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required title="The four-digit code"`)}
       ${field("name", "Your name", `maxlength="20" required`)}
       <button class="main">Join game</button></form>`;
-  }
 }
 
 function playerScreen() {
@@ -243,7 +306,7 @@ function hostScreen() {
       ${field("year", "Year", `inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${CATEGORIES[state.round.category].check === "year" ? "required" : ""}`)}
       <button class="main">Reveal to everyone</button></form>`;
   if (phase === "reveal") return `${tag()}${songPanel()}
-      <div class="panel"><h2>${state.waiting ? `${plural(state.waiting, "player")} still choosing` : "Everyone is done"}</h2><button class="main" data-do="finish">Finish turn</button></div>${resultPanel()}${board()}`;
+      ${waitingPanel()}${resultPanel()}${board()}`;
   return `<h1>Final results</h1>${finalPanel()}<button class="main" data-do="reset">New game</button>`;
 }
 
@@ -261,18 +324,12 @@ function tvScreen() {
 }
 
 function render() {
-  const active = document.activeElement?.id;
-  const caret = document.activeElement?.selectionStart;
-  app.innerHTML = { host: hostScreen, screen: tvScreen, player: playerScreen }[role]();
+  let html = { host: hostScreen, screen: tvScreen, player: playerScreen }[role]();
   // Always available, so a game that got stuck or was opened by someone else can be replaced.
   if (role === "host" && state.me && state.phase !== "ended") {
-    app.insertAdjacentHTML("beforeend", `<button data-do="reset">Start over with a new game</button>`);
+    html += `<button data-do="reset">Start over with a new game</button>`;
   }
-  const again = active && document.getElementById(active);
-  if (again && again.matches("input, select")) {
-    again.focus({ preventScroll: true });
-    if (caret != null) again.setSelectionRange(caret, caret);
-  }
+  show(html, `${state.turn} ${state.phase}`);
 }
 
 // ---------- input ----------
@@ -290,7 +347,7 @@ const clicks = {
   noscan: () => send("start", { color, seconds: Number(seconds) }),
   begin: () => send("begin"),
   lock: () => send("lock"),
-  finish: () => { if (!state.waiting || confirm(`${plural(state.waiting, "player")} still choosing. Finish the turn anyway?`)) send("finish"); },
+  finish: () => send("finish"),
   end: () => { if (confirm("End the game and show the final results?")) send("end"); },
   reset: () => { if (confirm("Start a new game? The current game is deleted and everyone needs to join again.")) send("reset"); },
 };
