@@ -1,0 +1,163 @@
+# How to use Beatgrid
+
+Beatgrid is a music bingo for up to 150 people on the same Wi-Fi. One person, the **master**,
+scans music cards and plays the songs. Everyone guesses on their own phone and fills a 5x5 bingo board.
+
+- [What you need](#what-you-need)
+- [Set up once](#set-up-once)
+- [Start a game](#start-a-game)
+- [Play a turn](#play-a-turn)
+- [Guide for players](#guide-for-players)
+- [End, restart or continue](#end-restart-or-continue)
+- [Checklist before a party](#checklist-before-a-party)
+- [Fix problems](#fix-problems)
+
+## What you need
+
+| Who | Needs |
+| --- | --- |
+| Host | A laptop with [Node.js](https://nodejs.org) 22.9 or newer |
+| Master | A phone with the Spotify app and **Spotify Premium**, plus music cards with QR codes |
+| Players | Any phone with a browser. No app, no Spotify, no account |
+| Everyone | The same Wi-Fi, which must let devices reach each other |
+
+A TV or projector is optional.
+
+## Set up once
+
+### 1. Get the game
+
+```bash
+git clone https://github.com/maxgalm/hitster.git
+```
+
+```bash
+cd hitster
+```
+
+```bash
+npm install
+```
+
+Run all later commands in this `hitster` folder.
+
+### 2. Turn on the scanner page
+
+The card scanner runs on GitHub Pages. For `maxgalm/hitster` it is already on, at <https://maxgalm.github.io/hitster/>.
+
+Only if you use your own copy of the repository:
+
+1. On GitHub, open **Settings > Pages**.
+2. Choose **Deploy from a branch**, branch `main`, folder **`/docs`** (not `/ (root)`), and save.
+3. Create a file named `.env` in the `hitster` folder with your own address:
+   `DECK_URL=https://YOUR-NAME.github.io/YOUR-REPO/`
+
+### 3. Connect Spotify
+
+Already done for `maxgalm/hitster`. For your own copy:
+
+1. Create an app in the [Spotify dashboard](https://developer.spotify.com/dashboard) and select **Web API**.
+2. Add your scanner page's address as the redirect URI, including the final `/`.
+3. Put the app's **Client ID** into `docs/config.js`, then commit and push. Never put the Client Secret there.
+
+**Every master's Spotify account must be allowed.** The account that created the app works. Add any other
+account by name and email under **User Management** in the Spotify dashboard. Players don't need this.
+
+## Start a game
+
+1. Connect the laptop to the Wi-Fi your guests will use.
+2. Start a new game. On a Mac, this also keeps the laptop awake:
+
+   ```bash
+   caffeinate -i npm run new
+   ```
+
+   On Windows or Linux, use `npm run new` and turn off sleep mode. Allow incoming connections if you are asked.
+3. **Master:** scan the QR code in the terminal and enter your name.
+   Keep this code private, because anyone who has it can control the game.
+4. **Players:** scan the *second* QR code, shown on the master's phone under "Invite players".
+   Or open the address below it and type the four-digit game code.
+5. **Big screen (optional):** open the `BIG SCREEN` link from the terminal in a browser connected to the TV.
+6. **Master:** choose a category for each color, then tap **Start game**. The categories are then fixed.
+   Latecomers can still join with the same code.
+
+### Categories
+
+| Category | Correct when | Checked by |
+| --- | --- | --- |
+| Artist | You named the performer | the player |
+| Song title | You named the song | the player |
+| Solo or group | You chose the right one; duets count as groups | the player |
+| Decade | The decade matches | the game |
+| Exact year | The year matches | the game |
+| Year ± 2, ± 3, ± 4 | You are within that many years | the game |
+| Before 2000? | You chose the right side of 2000 | the game |
+
+## Play a turn
+
+These steps are for the master.
+
+1. Pick a category, or tap **Pick at random**. Set a time limit if you want one.
+2. Tap **Scan a card** and hold the card's QR code in front of the camera. The song starts and your phone
+   returns to the game. The first time, connect Spotify and allow the camera.
+3. Send your own guess if you are playing along. Don't look at Spotify or the lock screen: they show the title.
+4. Tap **Close answers** when most people have answered. A time limit does this by itself.
+5. Compare the title, artist and year with the printed card, and correct them if needed. Tap **Reveal to everyone**.
+6. Wait until players have marked their fields, then tap **Finish turn**. New bingos are announced to everyone.
+
+**Music controls** lets you pause, resume, restart the song or choose another speaker.
+
+## Guide for players
+
+1. Join with the QR code or the four-digit code, and enter a name.
+2. When the song plays, send your guess. You can change it until the master closes the answers.
+3. After the reveal:
+   - Years and decades are checked for you.
+   - For artist, title, and solo or group, say honestly whether you were right.
+4. If you were right, mark **one** free field in the color of the current category.
+5. Five in a row is a bingo: horizontal, vertical or diagonal. You can get several.
+
+If your phone locks or loses the connection, open the page again in the same browser. Your board is still there.
+
+## End, restart or continue
+
+| You want to | Do this |
+| --- | --- |
+| Show the final results | Tap **End game** after any turn |
+| Play again | Tap **New game** on the results page |
+| Abandon the current game | Tap **Start over with a new game** at the bottom of the master's screen |
+| Stop the server | Press `Ctrl+C` in the terminal. The game is saved |
+| Continue the saved game | `npm start` |
+| Start fresh and block old master links | `npm run new`. This deletes the saved game |
+
+After a new game, everyone joins again with the new code.
+
+The final ranking counts bingos first, then correct guesses, then the longest streak.
+
+## Checklist before a party
+
+- [ ] Test at the venue, on its Wi-Fi, with 5 to 10 phones.
+- [ ] Ask how many devices the Wi-Fi can handle. 150 can be too many for a home router.
+- [ ] Scan a few cards from every box you will use.
+- [ ] Play several turns in a row to see that Spotify keeps responding.
+- [ ] Plug in the laptop and the master's phone.
+- [ ] Start with `npm run new`, so no test players are left.
+
+## Fix problems
+
+| Problem | Solution |
+| --- | --- |
+| `Could not read package.json` | The terminal is in the wrong folder. Go to the `hitster` folder first. |
+| `Port 8080 is already in use` | The game is already running in another terminal. Stop it there with `Ctrl+C`. |
+| `.env not found` | Harmless. The file is optional. |
+| Phones can't open the page | Use the same Wi-Fi, not mobile data. Guest networks often block devices from each other; use your own router. Check the laptop's firewall. |
+| The address in the terminal is wrong | Start with `LAN_IP=192.168.x.x npm start`, using the laptop's real address. |
+| The address stopped working | It changes with the Wi-Fi. Restart with `npm start` and use the new QR codes. |
+| "Too many wrong codes" | Wait one minute, then try again. |
+| Spotify shows a redirect URI error | The redirect URI in the Spotify dashboard must match the scanner page exactly, including the final `/`. |
+| Spotify doesn't allow the account | It needs Premium and must be listed under User Management. Tap **Use another Spotify account** to switch. |
+| No Spotify player found | Open Spotify, play any song for a second, go back and tap **Refresh list**. |
+| The camera is blocked | Allow camera access for the scanner page in the browser's settings. |
+| A card isn't in the list, or Spotify lacks the song | Scan another card. Or play the song yourself, tap **Start without scanning**, and enter the card's details before the reveal. |
+
+For how the code is organized and tested, see the [README](README.md).
