@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as g from "../server/game.js";
+import { CATEGORIES, cleanAnswer } from "../public/categories.js";
+
+function setup() {
+  const game = g.newGame();
+  const host = g.join(game, "Host", true);
+  const ann = g.join(game, "Ann");
+  g.begin(game);
+  return { game, host, ann };
+}
+const song = { title: "T", artist: "A", year: 1985 };
+function play(game, color, answers, s = song) {
+  g.startRound(game, { color, card: s });
+  for (const [p, a] of answers) g.answer(game, p.id, a);
+  g.lock(game);
+  g.reveal(game, s);
+}
+
+test("boards have 25 fields with six or seven per color", () => {
+  for (let i = 0; i < 50; i++) {
+    const b = g.newBoard();
+    assert.equal(b.length, 25);
+    for (const c of ["blue", "green", "yellow", "red"]) assert.ok([6, 7].includes(b.filter((x) => x === c).length));
+  }
+});
+
+test("bingo works horizontally, vertically and diagonally", () => {
+  assert.equal(g.LINES.length, 12);
+  for (const l of [[5, 6, 7, 8, 9], [2, 7, 12, 17, 22], [0, 6, 12, 18, 24], [4, 8, 12, 16, 20]]) assert.equal(g.fullLines(l).length, 1);
+  assert.equal(g.fullLines([3, 4, 5, 6, 7]).length, 0);
+});
+
+test("year tolerances, decades and before 2000", () => {
+  const ok = (c, a) => CATEGORIES[c].test(a, 1985);
+  assert.ok(ok("year", "1985") && !ok("year", "1986"));
+  assert.ok(ok("year2", "1983") && !ok("year2", "1988"));
+  assert.ok(ok("year3", "1988") && !ok("year3", "1989"));
+  assert.ok(ok("year4", "1989") && !ok("year4", "1980"));
+  assert.ok(ok("decade", "1980") && !ok("decade", "1990"));
+  assert.ok(ok("before2000", "Before 2000") && !ok("before2000", "2000 or later"));
+  assert.ok(CATEGORIES.before2000.test("2000 or later", 2000));
+});
+
+test("invalid years and decades are refused", () => {
+  for (const bad of ["", "85", "1899", "2027", "19x5", "1985.5"]) assert.equal(cleanAnswer("year", bad, 2026), null);
+  assert.equal(cleanAnswer("year", " 1985 ", 2026), "1985");
+  assert.equal(cleanAnswer("decade", "1985", 2026), null);
+});
+
+test("checked answers: only a correct player can mark, once, in the right color", () => {
+  const { game, host, ann } = setup();
+  play(game, "yellow", [[host, "1970"], [ann, "1980"]]);
+  assert.equal(host.correct, false);
+  assert.throws(() => g.mark(game, host.id, host.board.indexOf("yellow")), g.GameError);
+  assert.throws(() => g.judge(game, host.id, true), g.GameError);
+  assert.throws(() => g.mark(game, ann.id, ann.board.indexOf("red")), g.GameError);
+  g.mark(game, ann.id, ann.board.indexOf("yellow"));
+  assert.throws(() => g.mark(game, ann.id, ann.board.lastIndexOf("yellow")), g.GameError);
+});
+
+test("text answers are judged by the player", () => {
+  const { game, host, ann } = setup();
+  play(game, "blue", [[ann, "whoever"]]);
+  assert.equal(ann.correct, null);
+  assert.equal(g.canMark(game, ann), false);
+  g.judge(game, ann.id, true);
+  assert.equal(g.canMark(game, ann), true);
+  assert.throws(() => g.judge(game, host.id, true), g.GameError, "no answer, nothing to judge");
+});
+
+test("the solution stays hidden until it may be shown", () => {
+  const { game, host, ann } = setup();
+  g.startRound(game, { color: "red", card: song });
+  assert.equal(g.view(game, "host", host.id).round.song, undefined);
+  g.lock(game);
+  assert.equal(g.view(game, "player", ann.id).round.song, undefined);
+  assert.equal(g.view(game, "screen").round.song, undefined);
+  assert.equal(g.view(game, "host", host.id).round.song.year, 1985);
+  assert.throws(() => g.answer(game, ann.id, "1985"), g.GameError);
+});
+
+test("bingo is announced after the turn, streaks and ranking add up", () => {
+  const { game, ann } = setup();
+  ann.board = Array(25).fill("yellow");
+  for (let i = 0; i < 5; i++) {
+    play(game, "yellow", [[ann, "1980"]]);
+    g.mark(game, ann.id, i);
+    assert.deepEqual(g.view(game, "player", ann.id).bingos, []);
+    g.finishTurn(game);
+  }
+  assert.deepEqual(game.bingos, [{ name: "Ann", total: 1 }]);
+  play(game, "yellow", []);
+  g.finishTurn(game);
+  assert.equal(ann.streak, 0);
+  g.end(game);
+  const [first] = g.ranking(game);
+  assert.deepEqual(first, { name: "Ann", lines: 1, hits: 5, best: 5, marks: 5, place: 1 });
+});
+
+test("an unknown card needs a year only when the year decides", () => {
+  const { game } = setup();
+  g.startRound(game, { color: "red" });
+  g.lock(game);
+  assert.throws(() => g.reveal(game, {}), g.GameError);
+  g.reveal(game, { year: "1999" });
+  g.finishTurn(game);
+  g.startRound(game, { color: "blue" });
+  g.lock(game);
+  g.reveal(game, {});
+});
+
+test("names are unique, seats limited to 150, categories distinct", () => {
+  const game = g.newGame();
+  for (let i = 0; i < 149; i++) g.join(game, "p" + i);
+  assert.throws(() => g.join(game, "extra"), /full/);
+  g.join(game, "Host", true);
+  assert.equal(Object.keys(game.players).length, 150);
+  assert.throws(() => g.setCategories(game, { blue: "artist", green: "artist", yellow: "year", red: "decade" }), g.GameError);
+  assert.throws(() => g.setCategories(game, { blue: "toString", green: "artist", yellow: "year", red: "decade" }), g.GameError);
+  const other = g.newGame();
+  g.join(other, "Ann");
+  assert.throws(() => g.join(other, " ann "), /taken/);
+});

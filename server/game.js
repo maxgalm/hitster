@@ -1,0 +1,208 @@
+// The rules of one game. No networking here, so everything can be tested directly.
+//
+// Phases:  lobby -> idle -> open -> locked -> reveal -> idle ... -> ended
+//   open    players listen and answer
+//   locked  answers are closed, the master checks the card
+//   reveal  players see the solution, judge text answers and mark a field
+//   idle    turn is over, bingos are announced
+import { randomBytes, randomInt } from "node:crypto";
+import { CATEGORIES, COLORS, FIRST_YEAR, cleanAnswer } from "../public/categories.js";
+
+export const MAX_PLAYERS = 150;
+
+export class GameError extends Error {}
+const need = (ok, message) => { if (!ok) throw new GameError(message); };
+const newId = () => randomBytes(16).toString("hex");
+
+export const LINES = (() => {
+  const n = [0, 1, 2, 3, 4];
+  return [
+    ...n.map((r) => n.map((c) => r * 5 + c)),
+    ...n.map((c) => n.map((r) => r * 5 + c)),
+    n.map((i) => i * 6),
+    n.map((i) => 4 + i * 4),
+  ];
+})();
+
+export function newBoard() {
+  // 25 fields over 4 colors: six of each, plus one extra of a random color.
+  const cells = [...COLORS.flatMap((c) => Array(6).fill(c)), COLORS[randomInt(4)]];
+  for (let i = cells.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [cells[i], cells[j]] = [cells[j], cells[i]];
+  }
+  return cells;
+}
+
+export const fullLines = (marks) => LINES.filter((line) => line.every((i) => marks.includes(i)));
+
+export function newGame() {
+  return {
+    code: String(randomInt(10000)).padStart(4, "0"),
+    phase: "lobby",
+    categories: { blue: "artist", green: "title", yellow: "decade", red: "year2" },
+    turn: 0,
+    round: null,
+    players: {},
+    hostId: null,
+    bingos: [],
+  };
+}
+
+export function join(game, name, isHost = false) {
+  need(game.phase !== "ended", "This game has already ended.");
+  const clean = String(name ?? "").replace(/\s+/g, " ").trim();
+  need(clean.length >= 1 && clean.length <= 20, "Choose a name with 1 to 20 characters.");
+  const all = Object.values(game.players);
+  need(!all.some((p) => p.name.toLowerCase() === clean.toLowerCase()), "That name is taken. Try another one.");
+  // One seat is always kept for the master.
+  need(isHost || all.length < MAX_PLAYERS - (game.hostId ? 0 : 1), "This game is full.");
+  const player = {
+    id: newId(), name: clean, board: newBoard(), marks: [],
+    answer: null, correct: null, marked: false,
+    lines: 0, hits: 0, streak: 0, best: 0,
+  };
+  game.players[player.id] = player;
+  if (isHost) game.hostId = player.id;
+  return player;
+}
+
+export function setCategories(game, wanted) {
+  need(game.phase === "lobby", "Categories are fixed once the game has started.");
+  const picked = COLORS.map((c) => wanted?.[c]);
+  need(picked.every((k) => Object.hasOwn(CATEGORIES, k)), "Pick a category for every color.");
+  need(new Set(picked).size === COLORS.length, "Use each category only once.");
+  game.categories = Object.fromEntries(COLORS.map((c, i) => [c, picked[i]]));
+}
+
+export function begin(game) {
+  need(game.phase === "lobby", "The game is already running.");
+  need(game.hostId, "Enter your name first.");
+  game.phase = "idle";
+}
+
+export function startRound(game, { color, card = null, seconds = 0 }, now = Date.now()) {
+  need(game.phase === "idle", "Finish the current turn first.");
+  need(COLORS.includes(color), "Pick a color first.");
+  const limit = Math.min(Math.max(Number(seconds) || 0, 0), 600);
+  for (const p of Object.values(game.players)) Object.assign(p, { answer: null, correct: null, marked: false });
+  game.turn++;
+  game.bingos = [];
+  game.round = { color, category: game.categories[color], song: card, endsAt: limit ? now + limit * 1000 : null };
+  game.phase = "open";
+}
+
+export function answer(game, id, raw) {
+  need(game.phase === "open", "Answers are closed.");
+  const value = cleanAnswer(game.round.category, raw);
+  need(value !== null, CATEGORIES[game.round.category].input === "year"
+    ? `Enter a year from ${FIRST_YEAR} to ${new Date().getFullYear()}.` : "Enter an answer first.");
+  game.players[id].answer = value;
+}
+
+export function lock(game) {
+  need(game.phase === "open", "No round is open.");
+  game.phase = "locked";
+}
+
+export function reveal(game, song) {
+  need(game.phase === "locked", "Close the answers first.");
+  const category = CATEGORIES[game.round.category];
+  const year = Number(song?.year) || null;
+  const validYear = Number.isInteger(year) && year >= FIRST_YEAR && year <= new Date().getFullYear();
+  need(validYear || (year === null && category.check === "self"), "Enter the year printed on the card.");
+  game.round.song = {
+    title: String(song.title ?? "").trim().slice(0, 200),
+    artist: String(song.artist ?? "").trim().slice(0, 200),
+    year,
+  };
+  for (const p of Object.values(game.players)) {
+    if (p.answer === null) p.correct = false;
+    else if (category.check === "year") p.correct = category.test(p.answer, year);
+  }
+  game.phase = "reveal";
+}
+
+export function judge(game, id, correct) {
+  const p = game.players[id];
+  need(game.phase === "reveal" && p.correct === null, "There is nothing to confirm right now.");
+  p.correct = correct === true;
+}
+
+export const freeCells = (game, p) =>
+  p.board.flatMap((color, i) => (color === game.round?.color && !p.marks.includes(i) ? [i] : []));
+
+export const canMark = (game, p) =>
+  game.phase === "reveal" && p.correct === true && !p.marked && freeCells(game, p).length > 0;
+
+export function mark(game, id, cell) {
+  const p = game.players[id];
+  need(canMark(game, p), "You can't mark a field right now.");
+  need(freeCells(game, p).includes(cell), "Pick a free field in this turn's color.");
+  p.marks.push(cell);
+  p.marked = true;
+}
+
+export function finishTurn(game) {
+  need(game.phase === "reveal", "Reveal the song first.");
+  for (const p of Object.values(game.players)) {
+    if (p.correct) {
+      p.hits++;
+      p.streak++;
+      p.best = Math.max(p.best, p.streak);
+    } else p.streak = 0;
+    const lines = fullLines(p.marks).length;
+    if (lines > p.lines) game.bingos.push({ name: p.name, total: lines });
+    p.lines = lines;
+  }
+  game.bingos.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  game.phase = "idle";
+}
+
+export function end(game) {
+  need(game.phase === "idle", "Finish the current turn first.");
+  game.phase = "ended";
+}
+
+export function ranking(game) {
+  const list = Object.values(game.players)
+    .map(({ name, lines, hits, best, marks }) => ({ name, lines, hits, best, marks: marks.length }))
+    .sort((a, b) => b.lines - a.lines || b.hits - a.hits || b.best - a.best || a.name.localeCompare(b.name));
+  list.forEach((p, i) => {
+    const q = list[i - 1];
+    p.place = q && q.lines === p.lines && q.hits === p.hits && q.best === p.best ? q.place : i + 1;
+  });
+  return list;
+}
+
+// What one device may see. The solution never leaves the server before it should.
+export function view(game, role, id, now = Date.now()) {
+  const all = Object.values(game.players);
+  const { round, phase } = game;
+  const isHost = role === "host";
+  const out = {
+    role, phase, turn: game.turn, categories: game.categories,
+    players: all.length, bingos: phase === "idle" || phase === "ended" ? game.bingos : [],
+  };
+  if (round) {
+    out.round = { color: round.color, category: round.category };
+    if (phase === "open" && round.endsAt) out.round.msLeft = Math.max(0, round.endsAt - now);
+    if (phase === "reveal" || phase === "idle" || (isHost && phase === "locked")) out.round.song = round.song;
+  }
+  if (role !== "player") {
+    out.code = game.code;
+    out.answered = all.filter((p) => p.answer !== null).length;
+    out.correct = all.filter((p) => p.correct).length;
+    out.waiting = all.filter((p) => phase === "reveal" && (p.correct === null || canMark(game, p))).length;
+    if (phase === "lobby") out.names = all.map((p) => p.name);
+  }
+  const p = game.players[id];
+  if (p) {
+    out.me = {
+      name: p.name, board: p.board, marks: p.marks, answer: p.answer, correct: p.correct, marked: p.marked,
+      canMark: canMark(game, p), full: fullLines(p.marks), hits: p.hits, streak: p.streak, best: p.best,
+    };
+  }
+  if (phase === "ended") out.ranking = ranking(game);
+  return out;
+}
