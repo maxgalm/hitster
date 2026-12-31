@@ -98,7 +98,8 @@ async function listDevices() {
 const NO_PLAYER = "No Spotify player found. Open the Spotify app, play any song for a second, then come back here.";
 
 const guarded = (action) => async () => { try { await action(); } catch (error) { problem(error); } };
-$("connect").onclick = guarded(spotify.signIn);
+$("connect").onclick = guarded(() => spotify.signIn());
+$("switch").onclick = guarded(() => { stopCamera(); return spotify.signIn(true); });
 $("scan").onclick = guarded(startCamera);
 $("refresh").onclick = guarded(async () => say(await listDevices() ? "Player list updated." : NO_PLAYER));
 $("device").onchange = () => localStorage.setItem("device", $("device").value);

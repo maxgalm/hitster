@@ -16,8 +16,10 @@ const dataDir = process.env.DATA_DIR || joinPath(root, "data");
 const dataFile = joinPath(dataDir, "game.json");
 
 // ---------- saved state: a restart of the laptop does not lose the game ----------
+// "npm run new" skips it: fresh game, and old master links stop working.
 let hostKey, game;
 try {
+  if (process.argv.includes("--new")) throw Object.assign(new Error(), { code: "ENOENT" });
   ({ hostKey, game } = JSON.parse(readFileSync(dataFile, "utf8")));
 } catch (error) {
   if (error.code !== "ENOENT") console.error("Could not read the saved game, starting a new one:", error.message);
@@ -164,7 +166,6 @@ const hostActions = {
   finish: () => rules.finishTurn(game),
   end: () => rules.end(game),
   reset: () => {
-    if (game.phase !== "ended") throw new rules.GameError("End the current game first.");
     const categories = game.categories;
     game = { ...rules.newGame(), categories };
     clients.forEach((c) => {
@@ -223,6 +224,7 @@ http.on("error", (error) => {
   process.exit(1);
 });
 http.listen(PORT, () => {
+  saveNow();
   armTimer();
   const url = serverUrl(PORT);
   const link = `${url}/host#key=${hostKey}`;

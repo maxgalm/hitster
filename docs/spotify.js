@@ -12,14 +12,16 @@ export const configured = () => Boolean(SPOTIFY_CLIENT_ID);
 const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 const random = () => base64url(crypto.getRandomValues(new Uint8Array(48)));
 
-export async function signIn() {
+// chooseAccount makes Spotify show its confirmation page, which offers another account.
+export async function signIn(chooseAccount = false) {
+  if (chooseAccount) localStorage.removeItem("spotify");
   const verifier = random(), state = random();
   // Remember where we came from: the address after "#" is lost during sign-in.
   localStorage.setItem("spotifyLogin", JSON.stringify({ verifier, state, hash: location.hash }));
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
   location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({
     client_id: SPOTIFY_CLIENT_ID, response_type: "code", redirect_uri: redirect, scope, state,
-    code_challenge_method: "S256", code_challenge: challenge,
+    code_challenge_method: "S256", code_challenge: challenge, show_dialog: chooseAccount,
   });
 }
 
@@ -55,6 +57,7 @@ async function api(method, path, body) {
   if (res.ok) return res.status === 204 ? null : res.json().catch(() => null);
   const reason = (await res.json().catch(() => null))?.error?.message ?? "";
   if (res.status === 401) { localStorage.removeItem("spotify"); throw new SpotifyError("Your Spotify sign-in expired. Connect again."); }
+  if (res.status === 403) throw new SpotifyError(`Spotify doesn't allow this account here. It needs Premium and must be listed under "User Management" of the Spotify app. Tap "Use another Spotify account" to switch. ${reason}`);
   if (res.status === 404) throw new SpotifyError("Spotify can't find your player. Open the Spotify app, play any song for a second, then come back.");
   if (res.status === 429) throw new SpotifyError("Spotify is limiting requests. Wait a moment and try again.");
   throw new SpotifyError(`Spotify refused the request (${res.status}). ${reason}`);

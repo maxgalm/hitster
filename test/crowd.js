@@ -99,6 +99,29 @@ const run = async () => {
   const [top] = host.state.ranking;
   console.log("after 20 turns:", host.state.ranking.filter((p) => p.lines).length, "players with a bingo, winner:", JSON.stringify(top));
   assert.equal(host.state.ranking.length, 150);
+
+  // The master can start over at any point, also in the middle of a round.
+  send(host, "reset");
+  await until(() => host.state.phase === "lobby" && !host.state.me, "reset after the end");
+  send(host, "name", { name: "First master" });
+  await until(() => host.state.me, "first master");
+  const oldCode = host.state.code;
+  const guest = await open({ t: "join", code: oldCode, name: "Guest" });
+  await until(() => guest.state?.me, "guest");
+  send(host, "begin");
+  send(host, "start", { color: "red", card: "de-aaaa0019/2", seconds: 1 });
+  await until(() => guest.state.phase === "open", "round");
+  send(guest, "reset");
+  send(host, "reset");
+  await until(() => host.state.phase === "lobby" && !host.state.me, "reset during a round");
+  assert.equal(host.state.players, 0);
+  const back = await open({ t: "resume", id: guest.id });
+  send(host, "name", { name: "Second master" });
+  await until(() => host.state.me?.name === "Second master", "new master");
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.equal(host.state.phase, "lobby", "the old countdown must not touch the new game");
+  assert.equal(back.state, null, "old players must join again");
+  console.log("restart works after the end and during a round");
 };
 const open2 = async (id) => { const c = await open({ t: "resume", id }); await until(() => c.state?.me, "resume"); return c; };
 let code = 0;

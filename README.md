@@ -38,6 +38,10 @@ on HTTPS pages. After a scan it opens the laptop's page again, passing only the 
 Keep the laptop awake and plugged in: `caffeinate -i npm start` on a Mac. If the server stops, start it
 again. The game is saved in `data/` and phones reconnect by themselves.
 
+**Starting over:** the master can tap "Start over with a new game" at any point. To also lock out a phone
+that opened the master link earlier, stop the server with `Ctrl+C` and run `npm run new`. That deletes the
+saved game and creates a new master link.
+
 ## Rules
 
 - A correct answer lets you mark one free field in the color of the current category.
@@ -52,6 +56,8 @@ again. The game is saved in `data/` and phones reconnect by themselves.
 - **Wrong address shown:** start with `LAN_IP=192.168.x.x npm start`.
 - **No Spotify player found:** iPhones suspend Spotify when it has been silent for a while. Open it, play
   something briefly, go back. A Spotify Connect speaker is more dependable.
+- **Spotify refuses the account:** it needs Premium and must be listed under "User Management" of the Spotify
+  app. "Use another Spotify account" on the scanner page switches accounts.
 - **Card not in the list:** start the song yourself, use "Start without scanning", and enter the card's details at the reveal.
 
 ## Development

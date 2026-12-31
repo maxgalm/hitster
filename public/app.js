@@ -78,11 +78,9 @@ function receive(next) {
     const s = next.round.song ?? {};
     drafts = { title: s.title ?? "", artist: s.artist ?? "", year: s.year ?? "" };
   }
-  if (scannedCard && next.phase === "idle") {
-    const card = scannedCard;
-    scannedCard = null;
-    send("start", { color, card, seconds: Number(seconds) });
-  }
+  const card = scannedCard;
+  scannedCard = null; // a card counts only for the turn it was scanned in
+  if (card && next.phase === "idle") send("start", { color, card, seconds: Number(seconds) });
   render();
   if (newStep) window.scrollTo(0, 0);
 }
@@ -266,6 +264,10 @@ function render() {
   const active = document.activeElement?.id;
   const caret = document.activeElement?.selectionStart;
   app.innerHTML = { host: hostScreen, screen: tvScreen, player: playerScreen }[role]();
+  // Always available, so a game that got stuck or was opened by someone else can be replaced.
+  if (role === "host" && state.me && state.phase !== "ended") {
+    app.insertAdjacentHTML("beforeend", `<button data-do="reset">Start over with a new game</button>`);
+  }
   const again = active && document.getElementById(active);
   if (again && again.matches("input, select")) {
     again.focus({ preventScroll: true });
@@ -290,7 +292,7 @@ const clicks = {
   lock: () => send("lock"),
   finish: () => { if (!state.waiting || confirm(`${plural(state.waiting, "player")} still choosing. Finish the turn anyway?`)) send("finish"); },
   end: () => { if (confirm("End the game and show the final results?")) send("end"); },
-  reset: () => { if (confirm("Start a new game? Everyone will need to join again.")) send("reset"); },
+  reset: () => { if (confirm("Start a new game? The current game is deleted and everyone needs to join again.")) send("reset"); },
 };
 const submits = {
   join: (v) => send("join", { code: v.code, name: v.name }),
