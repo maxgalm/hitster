@@ -121,6 +121,8 @@ These steps are for the master.
 
 If your phone locks or loses the connection, open the page again in the same browser. Your board is still there.
 
+With the laptop server you can put Beatgrid on an iPhone's Home Screen too (Safari: Share, then **Add to Home Screen**). Browsers offer a real install only for the cloud version, which uses HTTPS.
+
 ## End, restart or continue
 
 | You want to | Do this |

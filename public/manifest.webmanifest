@@ -1,0 +1,16 @@
+{
+  "name": "Beatgrid",
+  "short_name": "Beatgrid",
+  "description": "Music bingo for your party",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#00161d",
+  "theme_color": "#00161d",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

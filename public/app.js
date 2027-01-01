@@ -345,7 +345,7 @@ function tvScreen() {
   if (phase === "ended") return `<h1>Final results</h1>${finalPanel()}`;
   const invite = `<div>${qr(joinUrl())}<p>Game code</p><p class="joincode">${state.code}</p><p class="url">${esc(state.url)}</p></div>`;
   let left;
-  if (phase === "lobby") left = `<h1>Join the game</h1><p>Connect to this Wi-Fi, then scan the code.</p><h2>${plural(state.players, "player")}</h2><ul class="names">${state.names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
+  if (phase === "lobby") left = `<h1>Join the game</h1><p>${cloud ? "Scan the code to join." : "Connect to this Wi-Fi, then scan the code."}</p><h2>${plural(state.players, "player")}</h2><ul class="names">${state.names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
   else if (phase === "open") left = `<h1>Listen and take a guess</h1>${tag()}<h2>${state.answered} of ${state.players} answered</h2>`;
   else if (phase === "locked") left = `<h1>Answers are closed</h1>${tag()}`;
   else if (phase === "reveal") left = `${tag()}${songPanel()}<h2>${state.correct} correct</h2>`;

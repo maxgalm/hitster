@@ -50,6 +50,18 @@ Each turn:
 Keep using the same phone and browser as master, because that browser holds the key to your game.
 Don't use a private window: closing it loses the key. Categories and the rules for players are described in [INSTRUCTIONS.md](INSTRUCTIONS.md#categories).
 
+## Install it like an app
+
+Nothing to download from a store. Open the game's address once, then:
+
+| Device | How |
+| --- | --- |
+| iPhone, iPad | Safari: Share button, then **Add to Home Screen** |
+| Android | Chrome: menu, then **Install app** or **Add to Home screen** |
+| MacBook | Safari: **File → Add to Dock**. Chrome: the install icon in the address bar |
+
+The icon opens Beatgrid full screen. Installing is optional: guests can scan the QR code and play in the browser. On iPhones the installed app and Safari don't share their memory, so stay in the one you joined with until the game ends.
+
 ## Good to know
 
 - **It is public.** Anyone with the address can start a game, and anyone with a game's code can join that game.

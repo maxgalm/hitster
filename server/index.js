@@ -37,9 +37,10 @@ function saveNow() {
 const save = () => { saveTimer ??= setTimeout(saveNow, 300); };
 
 // ---------- web pages ----------
-const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const pages = { "/": "index.html", "/host": "index.html", "/screen": "index.html" };
-const files = new Map(["index.html", "app.js", "style.css", "categories.js", "qrcode.mjs"].map((f) => [f, readFileSync(joinPath(root, "public", f))]));
+const files = new Map(["index.html", "app.js", "style.css", "categories.js", "qrcode.mjs",
+  "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "icon-maskable.png"].map((f) => [f, readFileSync(joinPath(root, "public", f))]));
 // The page is made for the cloud, where anyone can start a game. Here the laptop already did.
 files.set("index.html", String(files.get("index.html")).replace(" data-cloud", ""));
 
@@ -53,7 +54,7 @@ const http = createServer((req, res) => {
   const body = files.get(name);
   if (!body) return res.writeHead(404).end("Not found");
   res.writeHead(200, {
-    "content-type": `${types[extname(name)]}; charset=utf-8`,
+    "content-type": extname(name) === ".png" ? types[".png"] : `${types[extname(name)]}; charset=utf-8`,
     "cache-control": "no-cache",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
