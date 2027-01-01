@@ -66,7 +66,7 @@ The icon opens Beatgrid full screen. Installing is optional: guests can scan the
 
 - **It is public.** Anyone with the address can start a game, and anyone with a game's code can join that game.
 - **What is stored:** the names players choose, their answers and boards. A game is deleted 24 hours after its last action.
-- **Close game and leave** ends the game for everyone and deletes it right away.
+- **Close game and leave**, in the master's menu, ends the game for everyone and deletes it right away.
 - **Start over** keeps the same code, but everyone must join again.
 - **Free limits:** Cloudflare's free plan has [daily limits](https://developers.cloudflare.com/durable-objects/platform/pricing/).
   If one is used up, games stop working until midnight UTC. A party is far below them.

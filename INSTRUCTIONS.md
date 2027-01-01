@@ -112,8 +112,10 @@ These steps are for the master.
 
 ## Manage players
 
-- **Leaderboard:** everyone can open it during the game with the button below the board. It counts finished turns.
-- **Remove a player:** before the start, tap the name in the player list. During the game, open **Leaderboard and players** and tap ✕.
+The menu button **☰** at the top right holds everything besides the current turn.
+
+- **Leaderboard:** everyone can open it during the game from the menu. It counts finished turns.
+- **Remove a player:** before the start, tap the name in the player list. During the game, choose **Leaderboard and players** in the menu and tap ✕.
   The board is deleted. The player could join again with the code, but gets a new board.
 - **Inactive players** drop out after 5, 10 or 15 minutes; choose this before you start. Inactive means that Beatgrid is closed
   or the phone is locked. Just not answering doesn't count. Waiting for the start doesn't count either, and when you
@@ -131,7 +133,7 @@ These steps are for the master.
 
 If your phone locks or loses the connection, open the page again in the same browser. Your board is still there, unless you were away longer than the master allows.
 
-To quit early, tap **Leave game** below the board. Your board is deleted and you no longer appear in the results.
+To quit early, choose **Leave game** in the menu. Your board is deleted and you no longer appear in the results.
 
 With the laptop server you can put Beatgrid on an iPhone's Home Screen too (Safari: Share, then **Add to Home Screen**). Browsers offer a real install only for the cloud version, which uses HTTPS.
 
@@ -139,9 +141,9 @@ With the laptop server you can put Beatgrid on an iPhone's Home Screen too (Safa
 
 | You want to | Do this |
 | --- | --- |
-| Show the final results | Tap **End game** after any turn |
+| Show the final results | Menu, then **End game**, after any turn |
 | Play again | Tap **New game** on the results page |
-| Abandon the current game | Tap **Start over with a new game** at the bottom of the master's screen |
+| Abandon the current game | Master's menu, then **Start over with a new game** |
 | Stop the server | Press `Ctrl+C` in the terminal. The game is saved |
 | Continue the saved game | `npm start` |
 | Start fresh and block old master links | `npm run new`. This deletes the saved game |

@@ -46,7 +46,14 @@ button:hover:enabled, .button:hover { opacity: .88; }
 button:active:enabled, .button:active { transform: scale(.97); opacity: .75; }
 button:disabled { opacity: .4; cursor: default; }
 :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
-button.plain { background: none; color: var(--soft); font-weight: 400; }
+/* Leaving loses something, so it is red like on iPhones, but still looks like every other button. */
+button.leave { color: #ff8078; }
+/* The menu button sits at the top right, level with whatever comes first: a title or the category. */
+main { position: relative; }
+.top { position: absolute; top: 0; right: 0; }
+button.menu { width: 44px; min-height: 44px; padding: 0; border-radius: 99px; display: grid; place-items: center; }
+.top + h1 { padding-right: 56px; min-height: 44px; align-content: center; }
+.top + .tag { margin-right: 56px; min-height: 44px; }
 button.small { width: auto; min-height: 36px; padding: 4px 14px; border-radius: 99px; font-size: 15px; }
 form { display: grid; gap: 12px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

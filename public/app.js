@@ -114,12 +114,13 @@ setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send("ping"); }, 2
 function receive(next) {
   const newStep = !state || state.turn !== next.turn || state.phase !== next.phase;
   // A new song or solution needs the player's attention; otherwise an open leaderboard is refreshed.
-  if (sheet.open) {
-    if (newStep && next.phase !== "idle") sheet.close();
-    else if (newStep || state.players !== next.players) send("ranking");
-  }
+  const closeSheet = sheet.open && newStep && next.phase !== "idle";
+  const newRanking = sheet.open && !closeSheet && sheet.dataset.view === "ranking" && (newStep || state.players !== next.players);
+  if (closeSheet) sheet.close();
+  if (newRanking) send("ranking");
   if (newStep) { drafts = {}; changing = false; }
   state = next;
+  if (sheet.open && sheet.dataset.view === "menu") showMenu();
   deadline = next.round?.msLeft != null ? Date.now() + next.round.msLeft : null;
   if (role === "host" && newStep && next.phase === "locked") {
     const s = next.round.song ?? {};
@@ -141,15 +142,33 @@ function toast(text) {
   toastTimer = setTimeout(() => { box.hidden = true; }, 4500);
 }
 
-// ---------- leaderboard ----------
+// ---------- menu and leaderboard, on a sheet from below ----------
 const sheet = document.getElementById("sheet");
 sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); }); // beside the sheet
-function showLeaderboard(ranking) {
-  if (!state) return;
-  sheet.innerHTML = `<div><div class="row"><h2>Leaderboard</h2><button class="small" data-do="closeSheet">Done</button></div>
-    ${rankTable(ranking, role === "host")}</div>`;
+function showSheet(view, title, html) {
+  sheet.dataset.view = view;
+  sheet.setAttribute("aria-label", title);
+  sheet.innerHTML = `<div><div class="row"><h2>${title}</h2><button class="small" data-do="closeSheet">Done</button></div>${html}</div>`;
   if (!sheet.open) sheet.showModal();
 }
+function showLeaderboard(ranking) {
+  if (state) showSheet("ranking", "Leaderboard", rankTable(ranking, role === "host"));
+}
+// What can be done besides playing the current turn. The red entry comes last.
+function showMenu() {
+  const { phase, turn } = state;
+  const running = phase !== "lobby" && phase !== "ended";
+  const host = role === "host";
+  const items = [
+    running && `<button data-do="leaderboard">${host ? "Leaderboard and players" : "Leaderboard"}</button>`,
+    host && running && turn > 0 && `<button data-do="end" ${phase === "idle" ? "" : "disabled"}>${phase === "idle" ? "End game" : "End game (after this turn)"}</button>`,
+    host && phase !== "ended" && `<button data-do="reset">Start over with a new game</button>`,
+    // The laptop's master has nowhere else to go: that game belongs to the laptop.
+    (!host || cloud) && `<button class="leave" data-do="leave">${host ? "Close game and leave" : "Leave game"}</button>`,
+  ];
+  showSheet("menu", "Menu", items.filter(Boolean).join(""));
+}
+const MENU_BUTTON = `<header class="top"><button class="menu" data-do="menu" aria-label="Menu" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button></header>`;
 const rankTable = (ranking, remove) => `<table><thead><tr><th></th><th>Player</th><th>Bingos</th><th>Correct</th><th>In a row</th>${remove ? "<th></th>" : ""}</tr></thead><tbody>
   ${ranking.map((p) => {
     const mine = p.name === state.me?.name;
@@ -362,7 +381,7 @@ function hostScreen() {
     : `<p>Start the turn here, then scan a card with the Hitster app to play the song.</p>
         <button class="main" data-do="noscan" ${color ? "" : "disabled"}>Start turn</button>`}</div>
       <p class="quiet">Code ${state.code}, ${state.online} of ${state.players} connected</p>
-      ${board()}${music}${state.turn ? `<button data-do="end">End game</button>` : ""}`;
+      ${board()}${music}`;
   if (phase === "open") return `<h1>Song is playing</h1>${tag()}
       <div class="panel"><h2>${state.answered} of ${state.players} answered</h2><button class="main" data-do="lock">Close answers</button>${music}</div>${answerForm()}${board()}`;
   if (phase === "locked") return `<h1>Check the card</h1>${tag()}<form class="panel" data-do="reveal">
@@ -390,13 +409,8 @@ function tvScreen() {
 
 function render() {
   let html = { host: hostScreen, screen: tvScreen, player: playerScreen }[role]();
-  const { phase, me } = state;
-  const running = phase !== "lobby" && phase !== "ended";
-  if (running && role !== "screen") html += `<button data-do="leaderboard">${role === "host" ? "Leaderboard and players" : "Leaderboard"}</button>`;
-  // Always available, so a game that got stuck or was opened by someone else can be replaced.
-  if (role === "host" && me && phase !== "ended") html += `<button data-do="reset">Start over with a new game</button>`;
-  // The laptop's master has nowhere else to go: that game belongs to the laptop.
-  if (role === "player" || (role === "host" && cloud)) html += `<button class="plain" data-do="leave">${role === "host" ? "Close game and leave" : "Leave game"}</button>`;
+  // The laptop's master has no menu before entering a name: there is nothing in it yet.
+  if (role === "player" || (role === "host" && (state.me || cloud))) html = MENU_BUTTON + html;
   show(html, `${state.turn} ${state.phase}`);
 }
 
@@ -425,18 +439,20 @@ const clicks = {
   },
   noscan: () => send("start", { color, seconds: Number(seconds) }),
   begin: () => send("begin"),
+  menu: () => showMenu(),
   leaderboard: () => send("ranking"),
   closeSheet: () => sheet.close(),
   kick: ({ name }) => ask(`Remove ${name}?`, "Their board is deleted.", "Remove", () => send("kick", { name })),
   leave: () => {
+    sheet.close();
     if (role === "host") ask("Close this game?", "It ends for everyone and can't be reopened.", "Close game", () => send("close"));
     else if (state.phase === "ended") send("leave");
     else ask("Leave the game?", "Your board is deleted.", "Leave", () => send("leave"));
   },
   lock: () => send("lock"),
   finish: () => send("finish"),
-  end: () => ask("End the game?", "Everyone sees the final results.", "End game", () => send("end")),
-  reset: () => ask("Start a new game?", "The current game is deleted and everyone needs to join again.", "Start over", () => send("reset")),
+  end: () => { sheet.close(); ask("End the game?", "Everyone sees the final results.", "End game", () => send("end")); },
+  reset: () => { sheet.close(); ask("Start a new game?", "The current game is deleted and everyone needs to join again.", "Start over", () => send("reset")); },
 };
 const submits = {
   join: (v) => {
