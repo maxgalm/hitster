@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Music bingo for a room full of phones, hosted on your own laptop",
+  "description": "Music bingo for a room full of phones, hosted in the cloud or on your own laptop",
   "engines": {
     "node": ">=22.9"
   },
@@ -11,13 +11,21 @@
     "start": "node --env-file-if-exists=.env server/index.js",
     "new": "node --env-file-if-exists=.env server/index.js --new",
     "test": "node --test test/*.test.js",
-    "cards": "node scripts/build-cards.js"
+    "cards": "node scripts/build-cards.js",
+    "cloud": "wrangler dev",
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "qrcode-generator": "^2.0.4",
     "ws": "^8.23.4"
   },
   "devDependencies": {
-    "jsqr": "^1.4.0"
+    "jsqr": "^1.4.0",
+    "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "$ws"
+    }
   }
 }

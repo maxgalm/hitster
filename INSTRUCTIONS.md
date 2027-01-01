@@ -12,6 +12,8 @@ scans music cards and plays the songs. Everyone guesses on their own phone and f
 - [Checklist before a party](#checklist-before-a-party)
 - [Fix problems](#fix-problems)
 
+> This guide is for hosting on your own laptop. To let anyone start a game from their phone, see [CLOUD.md](CLOUD.md).
+
 ## What you need
 
 | Who | Needs |

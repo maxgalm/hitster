@@ -2,6 +2,9 @@ import { CATEGORIES, COLORS, FIRST_YEAR, decades } from "/categories.js";
 import qrcode from "/qrcode.mjs";
 
 const role = { "/host": "host", "/screen": "screen" }[location.pathname] ?? "player";
+// In the cloud anyone can start a game. The laptop's own server removes this mark from the page.
+const cloud = "cloud" in document.body.dataset;
+const digits = cloud ? 6 : 4;
 const app = document.getElementById("app");
 const SHAPES = { blue: "●", green: "▲", yellow: "■", red: "◆" };
 const COLOR_NAMES = { blue: "Blue", green: "Green", yellow: "Yellow", red: "Red" };
@@ -18,6 +21,10 @@ const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const hash = new URLSearchParams(location.hash.slice(1));
 const linkCode = hash.get("code") ?? new URLSearchParams(location.search).get("code") ?? "";
 if (hash.get("key")) store.set("hostKey", hash.get("key"));
+if (role === "player" && linkCode && store.get("code") && store.get("code") !== linkCode) store.set("playerId", null); // invited to another game
+// The game this page belongs to. The laptop has only one and ignores it.
+let gameCode = role === "host" ? store.get("hostCode") : role === "screen" ? linkCode : store.get("code");
+let joining = null; // name and code sent as soon as the connection is there
 let scannedCard = role === "host" ? hash.get("card") : null;
 if (location.hash && role !== "screen") history.replaceState(null, "", location.pathname);
 
@@ -32,30 +39,36 @@ let color = store.get("color");            // master's choice for the next turn
 let seconds = store.get("seconds") ?? "0";
 
 // ---------- connection ----------
-let ws, retry = 0, retryTimer, lastHeard = 0;
+let ws = null, retry = 0, retryTimer, lastHeard = 0;
 function connect() {
   clearTimeout(retryTimer);
   lastHeard = Date.now();
-  const mine = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  const mine = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?code=${encodeURIComponent(gameCode ?? "")}`);
   ws.onopen = () => {
     if (mine !== ws) return mine.close();
     retry = 0;
     document.getElementById("offline").hidden = true;
     if (role === "host") send("host", { key: store.get("hostKey") });
-    else if (role === "screen") linkCode ? send("screen", { code: linkCode }) : entry();
+    else if (role === "screen") send("screen", { code: gameCode });
+    else if (joining) send("join", joining);
     else if (store.get("playerId")) send("resume", { id: store.get("playerId") });
-    else entry();
   };
   ws.onmessage = ({ data }) => {
     if (mine !== ws) return;
     lastHeard = Date.now();
+    if (data === "pong") return;
     const m = JSON.parse(data);
     if (m.t === "error") return toast(m.message);
-    if (m.t === "joined") return store.set("playerId", m.id);
+    if (m.t === "joined") {
+      store.set("playerId", m.id);
+      store.set("code", joining.code);
+      joining = null;
+      return;
+    }
     if (m.t === "gone") {
-      state = null;
-      if (role === "player") store.set("playerId", null);
-      return entry();
+      leave();
+      if (m.message) toast(m.message);
+      return;
     }
     if (m.t === "state") receive(m.state);
   };
@@ -66,24 +79,35 @@ function connect() {
     retryTimer = setTimeout(connect, Math.min(8000, 500 * 2 ** retry++) * (0.5 + Math.random() / 2));
   };
 }
+// Back to the first page: this game doesn't know us, or no longer exists.
+function leave() {
+  const old = ws;
+  ws = state = joining = null;
+  clearTimeout(retryTimer);
+  old?.close();
+  document.getElementById("offline").hidden = true;
+  if (role === "player") store.set("playerId", null);
+  entry();
+}
 const send = (t, more = {}) => {
-  if (ws.readyState !== WebSocket.OPEN) return toast("Not connected. Try again in a moment.");
+  if (ws?.readyState !== WebSocket.OPEN) return toast("Not connected. Try again in a moment.");
   ws.send(JSON.stringify({ t, ...more }));
 };
 // A phone that slept or changed Wi-Fi can hold a dead connection that still counts as open.
-// The server says something at least every 20 seconds, so silence means it is gone.
+// The server answers every "ping", so silence means it is gone.
 function checkConnection(limit) {
-  if (document.hidden || Date.now() - lastHeard < limit) return;
+  if (!ws || document.hidden || Date.now() - lastHeard < limit) return;
   const old = ws;
   connect();
   old.close();
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
+  if (document.hidden || !ws) return;
   if (ws.readyState === WebSocket.CLOSED) connect();
   else checkConnection(25_000);
 });
 setInterval(() => checkConnection(45_000), 5000);
+setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send("ping"); }, 20_000);
 
 function receive(next) {
   const newStep = !state || state.turn !== next.turn || state.phase !== next.phase;
@@ -141,8 +165,9 @@ const legend = () => `<ul class="names">${COLORS.map((c) => `<li>${SHAPES[c]} ${
 
 function songPanel() {
   const s = state.round?.song;
-  if (!s || !(s.title || s.artist || s.year)) return "";
-  return `<div class="panel"><h2>${esc(s.title || "Unknown title")}</h2><p>${esc([s.artist, s.year].filter(Boolean).join(", "))}</p></div>`;
+  const [first, ...rest] = [s?.title, s?.artist, s?.year].filter(Boolean);
+  if (!first) return "";
+  return `<div class="panel"><h2>${esc(first)}</h2>${rest.length ? `<p>${esc(rest.join(", "))}</p>` : ""}</div>`;
 }
 
 function bingoPanel() {
@@ -254,6 +279,10 @@ function entry() {
   show(entryScreen(), "entry");
 }
 function entryScreen() {
+  if (role === "host" && cloud) {
+    return `<h1>Beatgrid</h1><div class="panel"><h2>Host a game</h2><p>You need Hitster cards and the Hitster app to play the songs. Your guests only need their phones.</p>
+      <button class="main" data-do="create">Start a game</button></div><a class="button" href="/">Join a game instead</a>`;
+  }
   if (role === "host") {
     return `<h1>Beatgrid</h1><div class="panel"><h2>Open the master link</h2><p>Scan the code shown in the laptop's terminal window to run the game from this phone.</p></div>`;
   }
@@ -261,9 +290,9 @@ function entryScreen() {
     return `<h1>Beatgrid</h1><div class="panel"><h2>Open the big screen link</h2><p>Use the full link from the master's screen. It includes the game code.</p></div>`;
   }
   return `<h1>Beatgrid</h1><form class="panel" data-do="join">
-      ${field("code", "Game code", `class="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required title="The four-digit code"`)}
+      ${field("code", "Game code", `class="code" inputmode="numeric" pattern="[0-9]{${digits}}" maxlength="${digits}" required title="The ${digits}-digit code"`)}
       ${field("name", "Your name", `maxlength="20" required`)}
-      <button class="main">Join game</button></form>`;
+      <button class="main">Join game</button></form>${cloud ? `<a class="button" href="/host">Host a game</a>` : ""}`;
 }
 
 function playerScreen() {
@@ -279,7 +308,7 @@ function playerScreen() {
 
 function hostScreen() {
   const { phase, me } = state;
-  const music = `<a class="button" href="${esc(deckUrl("controls"))}">Music controls</a>`;
+  const music = state.deck ? `<a class="button" href="${esc(deckUrl("controls"))}">Music controls</a>` : "";
   if (phase === "lobby") {
     if (!me) return `<h1>Host a game</h1><form class="panel" data-do="name">${field("name", "Your name", `maxlength="20" required`)}<button class="main">Continue</button></form>`;
     return `<h1>Invite players</h1>
@@ -294,15 +323,17 @@ function hostScreen() {
       <div class="panel"><h2>Next category</h2><div class="picker">${COLORS.map((c) => `<button class="${c}" data-do="color" data-color="${c}" aria-pressed="${c === color}">${SHAPES[c]} ${CATEGORIES[state.categories[c]].label}</button>`).join("")}</div>
         <button data-do="random">Pick at random</button>
         <label>Time to answer<select data-do="seconds">${[0, 20, 30, 45, 60, 90].map((s) => `<option value="${s}" ${String(s) === seconds ? "selected" : ""}>${s ? `${s} seconds` : "No limit"}</option>`).join("")}</select></label>
-        <button class="main" data-do="scan" ${color ? "" : "disabled"}>Scan a card</button>
-        <button data-do="noscan" ${color ? "" : "disabled"}>Start without scanning</button></div>
+        ${state.deck ? `<button class="main" data-do="scan" ${color ? "" : "disabled"}>Scan a card</button>
+        <button data-do="noscan" ${color ? "" : "disabled"}>Start without scanning</button>`
+    : `<p>Start the turn here, then scan a card with the Hitster app to play the song.</p>
+        <button class="main" data-do="noscan" ${color ? "" : "disabled"}>Start turn</button>`}</div>
       <p class="quiet">Code ${state.code}, ${state.online} of ${state.players} connected</p>
       ${board()}${music}${state.turn ? `<button data-do="end">End game</button>` : ""}`;
   if (phase === "open") return `<h1>Song is playing</h1>${tag()}
       <div class="panel"><h2>${state.answered} of ${state.players} answered</h2><button class="main" data-do="lock">Close answers</button>${music}</div>${answerForm()}${board()}`;
   if (phase === "locked") return `<h1>Check the card</h1>${tag()}<form class="panel" data-do="reveal">
-      <p>${state.round.song ? "Correct anything that differs from the printed card." : "This card isn't in the list. Enter what the card says."}</p>
-      ${field("title", "Song title")}${field("artist", "Artist")}
+      <p>${state.round.song ? "Correct anything that differs from the printed card." : state.deck ? "This card isn't in the list. Enter what the card says." : "Enter what the card says. Everyone sees it after the reveal."}</p>
+      ${field("title", "Song title", needed("title"))}${field("artist", "Artist", needed("artist"))}
       ${field("year", "Year", `inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${CATEGORIES[state.round.category].check === "year" ? "required" : ""}`)}
       <button class="main">Reveal to everyone</button></form>`;
   if (phase === "reveal") return `${tag()}${songPanel()}
@@ -334,6 +365,8 @@ function render() {
 
 // ---------- input ----------
 const deckUrl = (mode) => `${state.deck}#${new URLSearchParams({ mode, return: `${location.origin}/host` })}`;
+// Players compare their own answer with these, so the one being asked for must be filled in.
+const needed = (name) => (state.round.category === name || (name === "artist" && state.round.category === "group") ? "required" : "");
 const pickColor = (c) => { color = c; store.set("color", c); render(); };
 
 const clicks = {
@@ -344,6 +377,15 @@ const clicks = {
   color: (d) => pickColor(d.color),
   random: () => pickColor(COLORS[Math.floor(Math.random() * 4)]),
   scan: () => { location.href = deckUrl("scan"); },
+  create: async () => {
+    const res = await fetch("/api/games", { method: "POST" }).catch(() => null);
+    const made = await res?.json().catch(() => null);
+    if (!res?.ok) return toast(made?.message ?? "That didn't work. Check your connection and try again.");
+    gameCode = made.code;
+    store.set("hostCode", made.code);
+    store.set("hostKey", made.hostKey);
+    connect();
+  },
   noscan: () => send("start", { color, seconds: Number(seconds) }),
   begin: () => send("begin"),
   lock: () => send("lock"),
@@ -352,7 +394,15 @@ const clicks = {
   reset: () => { if (confirm("Start a new game? The current game is deleted and everyone needs to join again.")) send("reset"); },
 };
 const submits = {
-  join: (v) => send("join", { code: v.code, name: v.name }),
+  join: (v) => {
+    joining = { code: v.code, name: v.name };
+    // Already connected to this game: an earlier try failed, for example because the name was taken.
+    if (ws?.readyState === WebSocket.OPEN && gameCode === v.code) return send("join", joining);
+    gameCode = v.code;
+    const old = ws;
+    connect();
+    old?.close();
+  },
   name: (v) => send("name", { name: v.name }),
   answer: (v) => { changing = false; send("answer", { value: v.answer }); },
   reveal: (v) => send("reveal", { song: v }),
@@ -380,4 +430,6 @@ app.addEventListener("change", (e) => {
 });
 
 document.body.classList.toggle("tv", role === "screen");
-connect();
+const known = { host: !cloud || (store.get("hostKey") && gameCode), screen: linkCode, player: store.get("playerId") && (!cloud || gameCode) }[role];
+if (known) connect();
+else entry();

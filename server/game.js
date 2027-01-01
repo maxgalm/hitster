@@ -36,9 +36,11 @@ export function newBoard() {
 
 export const fullLines = (marks) => LINES.filter((line) => line.every((i) => marks.includes(i)));
 
-export function newGame() {
+export const newCode = (digits) => String(randomInt(10 ** digits)).padStart(digits, "0");
+
+export function newGame(code = newCode(4)) {
   return {
-    code: String(randomInt(10000)).padStart(4, "0"),
+    code,
     phase: "lobby",
     categories: { blue: "artist", green: "title", yellow: "decade", red: "year2" },
     turn: 0,

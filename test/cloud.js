@@ -1,0 +1,149 @@
+// Plays two games at once against the cloud version, running locally in Cloudflare's own runtime.
+// Run: node test/cloud.js
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { once } from "node:events";
+import assert from "node:assert/strict";
+import WebSocket from "ws";
+
+const PORT = 8789, ORIGIN = `http://127.0.0.1:${PORT}`;
+const dir = mkdtempSync(join(tmpdir(), "beatgrid-cloud-"));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+let log = "";
+async function boot() {
+  const p = spawn(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "dev", "--ip", "127.0.0.1", "--port", PORT, "--inspector-port", "0", "--persist-to", dir],
+    { env: { ...process.env, CI: "1" }, detached: true });
+  for (const out of [p.stdout, p.stderr]) out.on("data", (d) => { log += d; });
+  for (let i = 0; i < 150; i++) {
+    if (await fetch(ORIGIN).then((r) => r.ok, () => false)) return p;
+    await pause(200);
+  }
+  throw new Error("The local cloud did not start:\n" + log);
+}
+async function stop(p) { process.kill(-p.pid, "SIGTERM"); await once(p, "exit"); await pause(300); }
+
+function open(code, first, origin = ORIGIN) {
+  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?code=${code}`, { origin });
+  const c = { ws, state: null, id: null, errors: [], gone: null, pong: 0 };
+  ws.on("message", (d) => {
+    if (String(d) === "pong") return c.pong++;
+    const m = JSON.parse(d);
+    if (m.t === "state") c.state = m.state;
+    if (m.t === "joined") c.id = m.id;
+    if (m.t === "error") c.errors.push(m.message);
+    if (m.t === "gone") c.gone = m.message ?? "gone";
+  });
+  ws.on("open", () => first && ws.send(JSON.stringify(first)));
+  return new Promise((ok, no) => { ws.on("open", () => ok(c)); ws.on("error", no); });
+}
+const send = (c, t, more = {}) => c.ws.send(JSON.stringify({ t, ...more }));
+async function until(check, what) {
+  const start = performance.now();
+  while (!check()) {
+    if (performance.now() - start > 10_000) throw new Error("Timed out: " + what);
+    await pause(5);
+  }
+  return Math.round(performance.now() - start);
+}
+const create = (origin = ORIGIN) => fetch(ORIGIN + "/api/games", { method: "POST", headers: { origin } });
+
+let server = await boot();
+async function run() {
+  for (const path of ["/", "/host", "/screen", "/qrcode.mjs"]) {
+    const res = await fetch(ORIGIN + path);
+    assert.equal(res.status, 200, path);
+    assert.match(res.headers.get("content-security-policy") ?? "", /default-src 'self'/, path);
+  }
+  assert.equal((await create("http://evil.example")).status, 403);
+  const one = await (await create()).json(), two = await (await create()).json();
+  assert.match(one.code, /^\d{6}$/);
+  assert.notEqual(one.code, two.code);
+  await assert.rejects(open(one.code, null, "http://evil.example"));
+
+  const host = await open(one.code, { t: "host", key: one.hostKey });
+  const other = await open(two.code, { t: "host", key: two.hostKey });
+  const thief = await open(two.code, { t: "host", key: one.hostKey });
+  await until(() => host.state && other.state && thief.gone, "hosts");
+  assert.equal(thief.state, null, "a master's key opens only that master's game");
+  send(host, "name", { name: "Master" });
+  send(other, "name", { name: "Other master" });
+  let t = performance.now();
+  const crowd = await Promise.all(Array.from({ length: 149 }, (_, i) => open(one.code, { t: "join", code: one.code, name: `Player ${i}` })));
+  await until(() => crowd.every((c) => c.state?.me), "all joined");
+  console.log("149 joined in", Math.round(performance.now() - t), "ms");
+  const extra = await open(one.code, { t: "join", code: one.code, name: "Too many" });
+  await until(() => extra.errors.some((e) => /full/.test(e)), "151st refused");
+  send(crowd[0], "begin");
+  send(host, "begin");
+  const all = [host, ...crowd];
+  await until(() => all.every((c) => c.state.phase === "idle"), "begin");
+
+  const turn = async (color, answer, song) => {
+    send(host, "start", { color });
+    await until(() => all.every((c) => c.state.phase === "open"), "open");
+    all.forEach((c) => send(c, "answer", { value: answer }));
+    await until(() => host.state.answered === 150, "answers");
+    send(host, "lock");
+    await until(() => host.state.phase === "locked", "locked");
+    send(host, "reveal", { song });
+    await until(() => all.every((c) => c.state.phase === "reveal"), "reveal");
+    all.forEach((c) => { if (c.state.me.correct === null) send(c, "judge", { correct: true }); });
+    await until(() => all.every((c) => c.state.me.correct !== null), "judged");
+    all.forEach((c) => { if (c.state.me.canMark) send(c, "mark", { cell: c.state.me.board.findIndex((x, i) => x === color && !c.state.me.marks.includes(i)) }); });
+    await until(() => host.state.waiting === 0, "marked");
+    send(host, "finish");
+    await until(() => all.every((c) => c.state.phase === "idle"), "finish");
+  };
+  t = performance.now();
+  for (let i = 0; i < 5; i++) for (const [c, a] of [["yellow", "2010"], ["red", "2013"], ["blue", "x"], ["green", "y"]]) await turn(c, a, { title: "T", artist: "A", year: 2012 });
+  console.log("20 turns in", Math.round(performance.now() - t), "ms");
+  assert.equal(other.state.players, 1, "games don't mix");
+
+  // Idle long enough for the runtime to put the game to sleep; connections must survive that.
+  await pause(13_000);
+  crowd[3].ws.send("ping");
+  await until(() => crowd[3].pong === 1, "pong while asleep");
+  await turn("yellow", "2010", { year: 2012 });
+  assert.equal(crowd[3].state.turn, 21);
+  assert.equal(host.state.online, 150);
+  console.log("woke up with all 150 connections");
+
+  send(host, "start", { color: "red", seconds: 2 });
+  await until(() => all.every((c) => c.state.phase === "open"), "timed round");
+  const took = await until(() => all.every((c) => c.state.phase === "locked"), "time limit");
+  assert.ok(took > 1500 && took < 4000, `time limit took ${took} ms`);
+
+  await pause(500);
+  const marks = crowd[5].state.me.marks.length;
+  await stop(server);
+  server = await boot();
+  const back = await open(one.code, { t: "resume", id: crowd[5].id });
+  await until(() => back.state?.me, "resume");
+  assert.equal(back.state.me.marks.length, marks);
+  assert.equal(back.state.phase, "locked");
+  console.log("server restart: player came back with the same board");
+
+  const host2 = await open(one.code, { t: "host", key: one.hostKey });
+  await until(() => host2.state, "host back");
+  send(host2, "reset");
+  await until(() => host2.state.phase === "lobby" && back.gone, "reset");
+  assert.equal(host2.state.code, one.code);
+  assert.equal(host2.state.players, 0);
+
+  const wrong = one.code === "000000" || two.code === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 20; i++) assert.match((await open(wrong, null).then(async (c) => { await until(() => c.gone, "gone"); return c; })).gone, /no game/);
+  const blocked = await open(one.code, null);
+  await until(() => blocked.gone, "blocked");
+  assert.match(blocked.gone, /Too many wrong codes/);
+  const made = [];
+  for (let i = 0; i < 12; i++) made.push((await create()).status);
+  assert.equal(made.at(-1), 429);
+  console.log("wrong codes and mass starts are stopped");
+}
+let code = 0;
+try { await run(); console.log("OK"); } catch (e) { console.error("FAILED", e, "\n", log.slice(-2500)); code = 1; }
+await stop(server).catch(() => {});
+rmSync(dir, { recursive: true, force: true });
+process.exit(code);
