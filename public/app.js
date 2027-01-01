@@ -6,7 +6,7 @@ const role = { "/host": "host", "/screen": "screen" }[location.pathname] ?? "pla
 const cloud = "cloud" in document.body.dataset;
 const app = document.getElementById("app");
 const SHAPES = { blue: "●", green: "▲", yellow: "■", red: "◆" };
-const COLOR_NAMES = { blue: "Blue", green: "Green", yellow: "Yellow", red: "Red" };
+const COLOR_NAMES = { blue: "Blue", green: "Green", yellow: "Yellow", red: "Pink" };
 
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
