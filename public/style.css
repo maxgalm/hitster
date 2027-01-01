@@ -46,6 +46,8 @@ button:hover:enabled, .button:hover { opacity: .88; }
 button:active:enabled, .button:active { transform: scale(.97); opacity: .75; }
 button:disabled { opacity: .4; cursor: default; }
 :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+button.plain { background: none; color: var(--soft); font-weight: 400; }
+button.small { width: auto; min-height: 36px; padding: 4px 14px; border-radius: 99px; font-size: 15px; }
 form { display: grid; gap: 12px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
@@ -81,8 +83,10 @@ form { display: grid; gap: 12px; }
 .wait button { background: var(--bg); }
 
 ul { list-style: none; padding: 0; }
-.names { display: flex; flex-wrap: wrap; gap: 6px; }
+.names { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .names li { background: var(--fill); border-radius: 99px; padding: 3px 12px; font-size: 15px; overflow-wrap: anywhere; }
+.names li:has(button) { padding: 0; }
+.names button { min-height: 36px; padding: 3px 12px; border-radius: 99px; background: none; font-size: 15px; font-weight: 400; }
 .joincode { font-size: 56px; font-weight: 700; letter-spacing: .08em; line-height: 1; font-variant-numeric: tabular-nums; }
 .qr svg { width: 100%; max-width: 220px; height: auto; display: block; border-radius: 14px; }
 .url { overflow-wrap: anywhere; }
@@ -93,6 +97,15 @@ th { text-align: right; font-size: 13px; color: var(--soft); font-weight: 400; p
 td { text-align: right; padding: 10px 4px; border-top: 1px solid var(--hair); }
 th:nth-child(2), td:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
 tr.mine td { font-weight: 700; color: var(--yellow); }
+dialog {
+  position: fixed; inset: auto 0 0; width: 100%; max-width: 472px; max-height: 85dvh; margin: 0 auto; padding: 0; border: 0;
+  background: #14282e; color: var(--text); border-radius: 20px 20px 0 0; overflow-y: auto; overscroll-behavior: contain;
+}
+dialog > div { padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+#question { inset: 0; margin: auto; width: calc(100% - 48px); max-width: 340px; height: fit-content; border-radius: 20px; }
+#question form { padding: 24px 16px 16px; gap: 8px; text-align: center; }
+#question .pair { margin-top: 12px; }
+dialog::backdrop { background: rgb(0 0 0 / .55); }
 #toast, #offline {
   position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; z-index: 2; pointer-events: none;
   background: #fff; color: var(--bg); padding: 12px 16px; border-radius: 14px; font-size: 15px; font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / .4);

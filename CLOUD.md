@@ -37,7 +37,7 @@ You need Hitster cards and the Hitster app.
 
 1. Open the address and tap **Host a game**, then **Start a game**. Enter your name.
 2. Players scan the QR code on your screen, or open the address and type the six-digit code.
-3. Choose a category for each color, then tap **Start game**.
+3. Choose a category for each color and when inactive players drop out, then tap **Start game**.
 
 Each turn:
 
@@ -48,7 +48,7 @@ Each turn:
 5. Wait for **Everyone is done**, then tap **Finish turn**.
 
 Keep using the same phone and browser as master, because that browser holds the key to your game.
-Don't use a private window: closing it loses the key. Categories and the rules for players are described in [INSTRUCTIONS.md](INSTRUCTIONS.md#categories).
+Don't use a private window: closing it loses the key. [INSTRUCTIONS.md](INSTRUCTIONS.md#categories) describes the categories, how to [manage players](INSTRUCTIONS.md#manage-players) and the rules.
 
 ## Install it like an app
 
@@ -66,6 +66,7 @@ The icon opens Beatgrid full screen. Installing is optional: guests can scan the
 
 - **It is public.** Anyone with the address can start a game, and anyone with a game's code can join that game.
 - **What is stored:** the names players choose, their answers and boards. A game is deleted 24 hours after its last action.
+- **Close game and leave** ends the game for everyone and deletes it right away.
 - **Start over** keeps the same code, but everyone must join again.
 - **Free limits:** Cloudflare's free plan has [daily limits](https://developers.cloudflare.com/durable-objects/platform/pricing/).
   If one is used up, games stop working until midnight UTC. A party is far below them.

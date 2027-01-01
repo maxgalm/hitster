@@ -12,8 +12,8 @@ const PORT = 8789, ORIGIN = `http://127.0.0.1:${PORT}`;
 const dir = mkdtempSync(join(tmpdir(), "beatgrid-cloud-"));
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 let log = "";
-async function boot() {
-  const p = spawn(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "dev", "--ip", "127.0.0.1", "--port", PORT, "--inspector-port", "0", "--persist-to", dir],
+async function boot(...more) {
+  const p = spawn(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "dev", "--ip", "127.0.0.1", "--port", PORT, "--inspector-port", "0", "--persist-to", dir, ...more],
     { env: { ...process.env, CI: "1" }, detached: true });
   for (const out of [p.stdout, p.stderr]) out.on("data", (d) => { log += d; });
   for (let i = 0; i < 150; i++) {
@@ -141,6 +141,34 @@ async function run() {
   for (let i = 0; i < 12; i++) made.push((await create()).status);
   assert.equal(made.at(-1), 429);
   console.log("wrong codes and mass starts are stopped");
+
+  // Leaving, removing and dropping out, with a "minute" of 0.4 seconds.
+  await stop(server);
+  server = await boot("--var", "MINUTE:400");
+  const game = await (await create()).json();
+  const master = await open(game.code, { t: "host", key: game.hostKey });
+  const [ann, ben, cem, dan] = await Promise.all(["Ann", "Ben", "Cem", "Dan"].map((name) => open(game.code, { t: "join", code: game.code, name })));
+  await until(() => master.state?.players === 4, "four players");
+  send(master, "name", { name: "Master" });
+  send(master, "idle", { minutes: 5 });
+  send(master, "begin");
+  await until(() => ann.state.phase === "idle", "begin");
+  send(ben, "leave");
+  send(master, "kick", { name: "Cem" });
+  await until(() => ben.gone && /removed you/.test(cem.gone) && master.state.players === 3, "left and removed");
+  const active = setInterval(() => send(ann, "mark", { cell: 0 }), 200); // refused, but a sign of life
+  t = performance.now();
+  while (performance.now() - t < 1500) { send(master, "begin"); await pause(200); }
+  assert.equal(dan.gone, null);
+  await until(() => /away for 5 minutes/.test(dan.gone), "Dan drops out by the alarm alone");
+  clearInterval(active);
+  assert.equal(ann.gone, null);
+  await until(() => master.state.players === 2, "two left");
+  send(master, "close");
+  await until(() => ann.gone && master.gone, "closed");
+  const late = await open(game.code, { t: "resume", id: ann.id });
+  await until(() => /no game/.test(late.gone), "closed game is deleted");
+  console.log("leaving, removing, dropping out and closing work");
 }
 let code = 0;
 try { await run(); console.log("OK"); } catch (e) { console.error("FAILED", e, "\n", log.slice(-2500)); code = 1; }

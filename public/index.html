@@ -15,6 +15,14 @@
 </head>
 <body data-cloud>
   <main id="app"><p class="quiet">Connecting…</p></main>
+  <dialog id="sheet" aria-label="Leaderboard"></dialog>
+  <dialog id="question" aria-labelledby="questionTitle" aria-describedby="questionText">
+    <form method="dialog">
+      <h2 id="questionTitle"></h2>
+      <p id="questionText" class="quiet"></p>
+      <div class="pair"><button value="">Cancel</button><button class="main" value="yes"></button></div>
+    </form>
+  </dialog>
   <p id="toast" role="alert" hidden></p>
   <p id="offline" role="status" hidden>Connection lost. Reconnecting…</p>
   <script type="module" src="/app.js"></script>

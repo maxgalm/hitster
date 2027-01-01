@@ -10,6 +10,10 @@ const sameText = (a, b) => {
 };
 export const newHostKey = () => randomBytes(18).toString("base64url");
 
+// A break must not cost anyone their board: time without any action by the master counts
+// towards a player's absence only for this many minutes.
+const BREAK = 3;
+
 export class Room {
   clients = new Set(); // { role, playerId, ip, ... }
   misses = new Map();
@@ -17,13 +21,22 @@ export class Room {
 
   // send(client, message), changed() after every change to the game,
   // remember(client) when its role or player changed, info(client) for extra fields in its view,
-  // restart() returns the game that follows a reset.
-  constructor({ game, hostKey, send, changed, remember = () => {}, info, online = () => true, findCard = () => null, restart = rules.newGame }) {
-    Object.assign(this, { game, hostKey, send, changed, remember, info, online, findCard, restart });
+  // seen(client) is when its page last reported, restart() returns the game that follows a reset,
+  // close(message) deletes the game if that is possible here. A minute is shorter in tests.
+  constructor({ game, hostKey, send, changed, remember = () => {}, info, seen, online = () => true, findCard = () => null, restart = rules.newGame, close = null, minute = 60_000 }) {
+    Object.assign(this, { game, hostKey, send, changed, remember, info, seen, online, findCard, restart, close, minute });
   }
 
   add(client) { this.clients.add(client); }
-  leave(client) { if (this.clients.delete(client)) this.sendCounts(); }
+  leave(client) {
+    if (!this.clients.delete(client)) return;
+    const player = this.game.players[client.playerId];
+    if (player) {
+      player.seenAt = Math.max(player.seenAt ?? 0, this.seen(client));
+      this.changed();
+    }
+    this.sendCounts();
+  }
 
   receive(client, raw) {
     try {
@@ -36,7 +49,14 @@ export class Room {
         this.changed();
         return this.sendView(client);
       }
+      if (m.t === "ranking") return this.send(client, { t: "ranking", ranking: rules.ranking(this.game) });
+      if (m.t === "leave" && client.role === "player") {
+        this.drop(client.playerId);
+        this.changed();
+        return this.sendCounts();
+      }
       if (client.playerId && Object.hasOwn(playerActions, m.t)) {
+        this.game.players[client.playerId].seenAt = Date.now();
         playerActions[m.t](this.game, client.playerId, m);
         this.changed();
         // The same player may be open in two tabs.
@@ -44,6 +64,7 @@ export class Room {
         return this.sendCounts();
       }
       if (client.role === "host" && Object.hasOwn(hostActions, m.t)) {
+        this.masterActed();
         hostActions[m.t](this, m);
         this.changed();
         this.sendAll();
@@ -53,6 +74,67 @@ export class Room {
       if (!(error instanceof SyntaxError)) console.error(error);
       this.send(client, { t: "error", message: "That didn't work. Try again." });
     }
+  }
+
+  // ---------- players who leave, are removed or stay away ----------
+  drop(id, message) {
+    // The final results keep everyone who played to the end.
+    if (this.game.phase !== "ended") rules.remove(this.game, id);
+    this.clients.forEach((c) => {
+      if (c.playerId !== id) return;
+      this.send(c, { t: "gone", message });
+      Object.assign(c, { role: null, playerId: null });
+      this.remember(c);
+    });
+  }
+
+  lastSeen() {
+    const seen = new Map(Object.values(this.game.players).map((p) => [p.id, p.seenAt ?? 0]));
+    this.clients.forEach((c) => { if (seen.has(c.playerId)) seen.set(c.playerId, Math.max(seen.get(c.playerId), this.seen(c))); });
+    return seen;
+  }
+
+  // Waiting for the start and long breaks are not the players' fault, so their clock skips that time.
+  masterActed() {
+    const { game } = this, now = Date.now();
+    const skip = game.phase === "lobby" ? Infinity : now - (game.masterAt ?? now) - BREAK * this.minute;
+    if (skip > 0) for (const [id, at] of this.lastSeen()) game.players[id].seenAt = Math.min(now, at + skip);
+    game.masterAt = now;
+    this.changed(); // also when the action itself is refused
+  }
+
+  // Who drops out when, if they don't come back: [[id, time], ...]
+  absences() {
+    const { phase, hostId, idleMinutes, masterAt } = this.game;
+    if (phase === "lobby" || phase === "ended" || !idleMinutes || !masterAt) return [];
+    return [...this.lastSeen()].map(([id, at]) => [id, at + idleMinutes * this.minute])
+      .filter(([id, due]) => id !== hostId && due <= masterAt + BREAK * this.minute);
+  }
+
+  dropAbsent() {
+    const names = [];
+    for (const [id, due] of this.absences()) {
+      if (due > Date.now()) continue;
+      names.push(this.game.players[id].name);
+      this.drop(id, `You were away for ${this.game.idleMinutes} minutes, so you are out of the game.`);
+    }
+    if (!names.length) return;
+    this.changed();
+    const who = names.length > 3 ? `${names.length} players` : names.join(", ");
+    this.clients.forEach((c) => { if (c.role === "host") this.send(c, { t: "notice", message: `Out after ${this.game.idleMinutes} minutes away: ${who}` }); });
+    this.sendCounts();
+  }
+
+  // When tick() is needed next, or null.
+  nextTick() {
+    const { phase, round } = this.game;
+    const times = this.absences().map(([, due]) => due);
+    if (phase === "open" && round.endsAt) times.push(round.endsAt);
+    return times.length ? Math.min(...times) : null;
+  }
+  tick() {
+    this.timeUp();
+    this.dropAbsent();
   }
 
   // Closes the answers once the time limit has passed.
@@ -97,13 +179,15 @@ const enter = {
   join(room, client, m) {
     room.checkCode(client, m.code);
     const player = rules.join(room.game, m.name);
+    player.seenAt = Date.now();
     Object.assign(client, { role: "player", playerId: player.id });
     room.send(client, { t: "joined", id: player.id });
     room.sendCounts();
   },
   // The player id doubles as the secret for coming back after a lost connection.
   resume(room, client, m) {
-    if (!Object.hasOwn(room.game.players, m.id ?? "") || m.id === room.game.hostId) return room.send(client, { t: "gone" });
+    if (!Object.hasOwn(room.game.players, m.id ?? "") || m.id === room.game.hostId) return room.send(client, { t: "gone", message: "You are no longer in this game." });
+    room.game.players[m.id].seenAt = Date.now();
     Object.assign(client, { role: "player", playerId: m.id });
     room.sendCounts();
   },
@@ -130,6 +214,14 @@ const hostActions = {
     room.clients.forEach((c) => { if (c.role === "host") { c.playerId = id; room.remember(c); } });
   },
   categories: (room, m) => rules.setCategories(room.game, m.categories),
+  idle: (room, m) => rules.setIdleMinutes(room.game, m.minutes),
+  // By name, because a player's id is the secret for coming back.
+  kick: (room, m) => {
+    const player = Object.values(room.game.players).find((p) => p.name === m.name);
+    if (!player || player.id === room.game.hostId || room.game.phase === "ended") throw new rules.GameError("This player can't be removed.");
+    room.drop(player.id, "The master removed you from this game.");
+  },
+  close: (room) => room.close?.("This game was closed by the master."),
   begin: (room) => rules.begin(room.game),
   start: (room, m) => rules.startRound(room.game, { color: m.color, card: room.findCard(m.card), seconds: m.seconds }),
   lock: (room) => rules.lock(room.game),
@@ -137,7 +229,8 @@ const hostActions = {
   finish: (room) => rules.finishTurn(room.game),
   end: (room) => rules.end(room.game),
   reset: (room) => {
-    room.game = { ...room.restart(), categories: room.game.categories };
+    const { categories, idleMinutes } = room.game;
+    room.game = { ...room.restart(), categories, idleMinutes: idleMinutes ?? 10 };
     room.clients.forEach((c) => {
       c.playerId = null;
       if (c.role !== "host") { c.role = null; room.send(c, { t: "gone" }); }

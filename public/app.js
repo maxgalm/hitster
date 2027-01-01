@@ -1,4 +1,4 @@
-import { CATEGORIES, COLORS, FIRST_YEAR, decades } from "/categories.js";
+import { CATEGORIES, COLORS, FIRST_YEAR, IDLE_MINUTES, decades } from "/categories.js";
 import qrcode from "/qrcode.mjs";
 
 const role = { "/host": "host", "/screen": "screen" }[location.pathname] ?? "player";
@@ -57,7 +57,8 @@ function connect() {
     lastHeard = Date.now();
     if (data === "pong") return;
     const m = JSON.parse(data);
-    if (m.t === "error") return toast(m.message);
+    if (m.t === "error" || m.t === "notice") return toast(m.message);
+    if (m.t === "ranking") return showLeaderboard(m.ranking);
     if (m.t === "joined") {
       store.set("playerId", m.id);
       store.set("code", joining.code);
@@ -85,6 +86,8 @@ function leave() {
   clearTimeout(retryTimer);
   old?.close();
   document.getElementById("offline").hidden = true;
+  sheet.close();
+  question.close("");
   if (role === "player") store.set("playerId", null);
   entry();
 }
@@ -110,6 +113,11 @@ setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send("ping"); }, 2
 
 function receive(next) {
   const newStep = !state || state.turn !== next.turn || state.phase !== next.phase;
+  // A new song or solution needs the player's attention; otherwise an open leaderboard is refreshed.
+  if (sheet.open) {
+    if (newStep && next.phase !== "idle") sheet.close();
+    else if (newStep || state.players !== next.players) send("ranking");
+  }
   if (newStep) { drafts = {}; changing = false; }
   state = next;
   deadline = next.round?.msLeft != null ? Date.now() + next.round.msLeft : null;
@@ -131,6 +139,33 @@ function toast(text) {
   box.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { box.hidden = true; }, 4500);
+}
+
+// ---------- leaderboard ----------
+const sheet = document.getElementById("sheet");
+sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); }); // beside the sheet
+function showLeaderboard(ranking) {
+  if (!state) return;
+  sheet.innerHTML = `<div><div class="row"><h2>Leaderboard</h2><button class="small" data-do="closeSheet">Done</button></div>
+    ${rankTable(ranking, role === "host")}</div>`;
+  if (!sheet.open) sheet.showModal();
+}
+const rankTable = (ranking, remove) => `<table><thead><tr><th></th><th>Player</th><th>Bingos</th><th>Correct</th><th>In a row</th>${remove ? "<th></th>" : ""}</tr></thead><tbody>
+  ${ranking.map((p) => {
+    const mine = p.name === state.me?.name;
+    return `<tr class="${mine ? "mine" : ""}"><td>${p.place}</td><td>${esc(p.name)}</td><td>${p.lines}</td><td>${p.hits}</td><td>${p.best}</td>${remove ? `<td>${mine ? "" : `<button class="small" data-do="kick" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">✕</button>`}</td>` : ""}</tr>`;
+  }).join("")}</tbody></table>`;
+
+// ---------- questions before something is lost ----------
+const question = document.getElementById("question");
+question.addEventListener("click", (e) => { if (e.target === question) question.close(""); }); // beside the box
+function ask(title, text, yes, then) {
+  document.getElementById("questionTitle").textContent = title;
+  document.getElementById("questionText").textContent = text;
+  question.querySelector(".main").textContent = yes;
+  question.returnValue = ""; // Escape keeps the last answer otherwise
+  question.onclose = () => { if (question.returnValue === "yes") then(); };
+  question.showModal();
 }
 
 // ---------- building blocks ----------
@@ -228,9 +263,7 @@ function finalPanel() {
     ${mine ? `<div class="panel"><h2>You finished in place ${mine.place} of ${state.ranking.length}</h2>
       <p>${plural(mine.lines, "bingo")}, ${plural(mine.hits, "correct guess", "correct guesses")}${mine.best > 1 ? ` (${mine.best} in a row)` : ""}, ${plural(mine.marks, "field")} marked</p></div>` : ""}
     <div class="panel"><p>Most correct guesses: <strong>${top("hits")}</strong></p><p>Longest streak: <strong>${top("best")}</strong></p></div>
-    <div class="panel"><table><thead><tr><th></th><th>Player</th><th>Bingos</th><th>Correct</th><th>In a row</th></tr></thead><tbody>
-      ${state.ranking.map((p) => `<tr class="${p === mine ? "mine" : ""}"><td>${p.place}</td><td>${esc(p.name)}</td><td>${p.lines}</td><td>${p.hits}</td><td>${p.best}</td></tr>`).join("")}
-    </tbody></table></div>`;
+    <div class="panel">${rankTable(state.ranking)}</div>`;
 }
 
 const joinUrl = () => `${state.url}/#code=${state.code}`;
@@ -314,7 +347,9 @@ function hostScreen() {
       <div class="panel"><p>Game code</p><p class="joincode">${state.code}</p>${qr(joinUrl())}<p class="url">${esc(state.url)}</p></div>
       <div class="panel"><h2>Categories</h2>${COLORS.map((c) => `<div class="catrow ${c}"><span>${SHAPES[c]}</span><select data-do="category" data-color="${c}" aria-label="${COLOR_NAMES[c]}">
         ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${state.categories[c] === k ? "selected" : ""}>${v.label}</option>`).join("")}</select></div>`).join("")}</div>
-      <div class="panel"><h2>${plural(state.players, "player")}</h2><ul class="names">${state.names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>
+      <div class="panel"><h2>${plural(state.players, "player")}</h2><ul class="names">${state.names.map((n) => (n === me.name ? `<li>${esc(n)}</li>` : `<li><button data-do="kick" data-name="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)} ✕</button></li>`)).join("")}</ul>
+        <label>Inactive players drop out after<select data-do="idle">${IDLE_MINUTES.map((n) => `<option value="${n}" ${n === state.idleMinutes ? "selected" : ""}>${n} minutes</option>`).join("")}</select></label>
+        <p class="quiet">Inactive means Beatgrid is closed or the phone is locked. Long breaks don't count.</p></div>
       <button class="main" data-do="begin">Start game</button>
       <p class="quiet url">Big screen: ${esc(state.url)}/screen#code=${state.code}</p>`;
   }
@@ -355,10 +390,13 @@ function tvScreen() {
 
 function render() {
   let html = { host: hostScreen, screen: tvScreen, player: playerScreen }[role]();
+  const { phase, me } = state;
+  const running = phase !== "lobby" && phase !== "ended";
+  if (running && role !== "screen") html += `<button data-do="leaderboard">${role === "host" ? "Leaderboard and players" : "Leaderboard"}</button>`;
   // Always available, so a game that got stuck or was opened by someone else can be replaced.
-  if (role === "host" && state.me && state.phase !== "ended") {
-    html += `<button data-do="reset">Start over with a new game</button>`;
-  }
+  if (role === "host" && me && phase !== "ended") html += `<button data-do="reset">Start over with a new game</button>`;
+  // The laptop's master has nowhere else to go: that game belongs to the laptop.
+  if (role === "player" || (role === "host" && cloud)) html += `<button class="plain" data-do="leave">${role === "host" ? "Close game and leave" : "Leave game"}</button>`;
   show(html, `${state.turn} ${state.phase}`);
 }
 
@@ -387,10 +425,18 @@ const clicks = {
   },
   noscan: () => send("start", { color, seconds: Number(seconds) }),
   begin: () => send("begin"),
+  leaderboard: () => send("ranking"),
+  closeSheet: () => sheet.close(),
+  kick: ({ name }) => ask(`Remove ${name}?`, "Their board is deleted.", "Remove", () => send("kick", { name })),
+  leave: () => {
+    if (role === "host") ask("Close this game?", "It ends for everyone and can't be reopened.", "Close game", () => send("close"));
+    else if (state.phase === "ended") send("leave");
+    else ask("Leave the game?", "Your board is deleted.", "Leave", () => send("leave"));
+  },
   lock: () => send("lock"),
   finish: () => send("finish"),
-  end: () => { if (confirm("End the game and show the final results?")) send("end"); },
-  reset: () => { if (confirm("Start a new game? The current game is deleted and everyone needs to join again.")) send("reset"); },
+  end: () => ask("End the game?", "Everyone sees the final results.", "End game", () => send("end")),
+  reset: () => ask("Start a new game?", "The current game is deleted and everyone needs to join again.", "Start over", () => send("reset")),
 };
 const submits = {
   join: (v) => {
@@ -406,7 +452,7 @@ const submits = {
   answer: (v) => { changing = false; send("answer", { value: v.answer }); },
   reveal: (v) => send("reveal", { song: v }),
 };
-app.addEventListener("click", (e) => {
+document.addEventListener("click", (e) => {
   const el = e.target.closest("button[data-do]");
   if (el) clicks[el.dataset.do]?.(el.dataset);
 });
@@ -418,6 +464,7 @@ app.addEventListener("input", (e) => { if (e.target.id) drafts[e.target.id] = e.
 app.addEventListener("change", (e) => {
   const { do: action, color: c } = e.target.dataset;
   if (action === "seconds") { seconds = e.target.value; store.set("seconds", seconds); }
+  if (action === "idle") send("idle", { minutes: Number(e.target.value) });
   if (action === "category") {
     // Choosing a category that another color already has swaps the two.
     const next = { ...state.categories };

@@ -76,12 +76,15 @@ export class Game extends DurableObject {
   open({ game, hostKey, origin, usedAt }) {
     this.origin = origin;
     this.usedAt = usedAt;
+    const seen = ({ ws, since }) => Math.max(since, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0);
     this.room = new Room({
       game, hostKey,
       restart: () => newGame(game.code), // the code is this game's address, so it stays
       send: ({ ws }, message) => { try { ws.send(JSON.stringify(message)); } catch { /* just closed */ } },
       remember: ({ ws, role, playerId, since }) => ws.serializeAttachment({ role, playerId, since }),
-      online: ({ ws, since }) => Date.now() - Math.max(since, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0) < AWAY,
+      seen, online: (client) => Date.now() - seen(client) < AWAY,
+      close: (message) => this.delete(message),
+      minute: Number(this.env.MINUTE) || undefined, // only set by the tests
       info: ({ role }) => (role === "player" ? {} : { url: this.origin }),
       changed: () => this.changed(),
     });
@@ -101,7 +104,7 @@ export class Game extends DurableObject {
     const saved = { game: newGame(code), hostKey, origin, usedAt: Date.now() };
     this.open(saved);
     this.ctx.storage.put("saved", saved);
-    this.ctx.storage.setAlarm(Date.now() + KEEP);
+    this.schedule();
     return hostKey;
   }
 
@@ -121,12 +124,18 @@ export class Game extends DurableObject {
   webSocketClose(ws) { this.room?.leave(ws.client); }
   webSocketError(ws) { this.room?.leave(ws.client); }
 
+  // An alarm that comes too early only looks again, so it is moved only when needed sooner.
+  schedule() {
+    const at = Math.min(this.room.nextTick() ?? Infinity, this.usedAt + KEEP);
+    if (this.alarmAt && this.alarmAt <= at) return;
+    this.alarmAt = at;
+    this.ctx.storage.setAlarm(at);
+  }
+
   changed() {
+    if (!this.room) return;
     this.usedAt = Date.now();
-    const { phase, round } = this.room.game;
-    const endsAt = phase === "open" ? round.endsAt : null;
-    if (endsAt && endsAt !== this.alarmFor) this.ctx.storage.setAlarm(endsAt);
-    this.alarmFor = endsAt;
+    this.schedule();
     // Many answers arrive at once; one write covers them.
     this.saveTimer ??= setTimeout(() => this.save(), 300);
   }
@@ -139,19 +148,24 @@ export class Game extends DurableObject {
     this.ctx.storage.put("saved", { game, hostKey, origin: this.origin, usedAt: this.usedAt });
   }
 
-  // Ends the time to answer, and deletes the game when nobody has used it for a day.
+  delete(message) {
+    for (const { ws } of this.room.clients) {
+      try {
+        ws.send(JSON.stringify({ t: "gone", message }));
+        ws.close(1000);
+      } catch { /* just closed */ }
+    }
+    this.room.clients.clear();
+    this.room = this.alarmAt = null;
+    return this.ctx.storage.deleteAll();
+  }
+
+  // Ends the time to answer, drops absent players, and deletes the game when nobody has used it for a day.
   async alarm() {
     if (!this.room) return;
-    if (Date.now() - this.usedAt >= KEEP) {
-      for (const ws of this.ctx.getWebSockets()) {
-        ws.send(JSON.stringify({ t: "gone", message: "This game has expired." }));
-        ws.close(1000);
-      }
-      this.room = null;
-      return this.ctx.storage.deleteAll();
-    }
-    this.room.timeUp();
-    const { phase, round } = this.room.game;
-    await this.ctx.storage.setAlarm(phase === "open" && round.endsAt ? round.endsAt : this.usedAt + KEEP);
+    if (Date.now() - this.usedAt >= KEEP) return this.delete("This game has expired.");
+    this.alarmAt = null;
+    this.room.tick();
+    this.schedule();
   }
 }

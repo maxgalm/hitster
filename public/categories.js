@@ -4,6 +4,9 @@ const within = (n) => (answer, year) => Math.abs(Number(answer) - year) <= n;
 
 export const COLORS = ["blue", "green", "yellow", "red"];
 
+// The master picks after how long without a sign of life a player drops out.
+export const IDLE_MINUTES = [5, 10, 15];
+
 export const CATEGORIES = {
   artist: { label: "Artist", ask: "Who performs this song?", input: "text", check: "self" },
   title: { label: "Song title", ask: "What is this song called?", input: "text", check: "self" },

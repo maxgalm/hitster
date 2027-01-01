@@ -81,6 +81,7 @@ account by name and email under **User Management** in the Spotify dashboard. Pl
    Or open the address below it and type the six-digit game code.
 5. **Big screen (optional):** open the `BIG SCREEN` link from the terminal in a browser connected to the TV.
 6. **Master:** choose a category for each color, then tap **Start game**. The categories are then fixed.
+   Here you also choose when inactive players drop out (see below).
    Latecomers can still join with the same code.
 
 ### Categories
@@ -109,6 +110,15 @@ These steps are for the master.
 
 **Music controls** lets you pause, resume, restart the song or choose another speaker.
 
+## Manage players
+
+- **Leaderboard:** everyone can open it during the game with the button below the board. It counts finished turns.
+- **Remove a player:** before the start, tap the name in the player list. During the game, open **Leaderboard and players** and tap ✕.
+  The board is deleted. The player could join again with the code, but gets a new board.
+- **Inactive players** drop out after 5, 10 or 15 minutes; choose this before you start. Inactive means that Beatgrid is closed
+  or the phone is locked. Just not answering doesn't count. Waiting for the start doesn't count either, and when you
+  do nothing for more than three minutes, the clock stops until you continue. The master never drops out.
+
 ## Guide for players
 
 1. Join with the QR code or the six-digit code, and enter a name.
@@ -119,7 +129,9 @@ These steps are for the master.
 4. If you were right, mark **one** free field in the color of the current category.
 5. Five in a row is a bingo: horizontal, vertical or diagonal. You can get several.
 
-If your phone locks or loses the connection, open the page again in the same browser. Your board is still there.
+If your phone locks or loses the connection, open the page again in the same browser. Your board is still there, unless you were away longer than the master allows.
+
+To quit early, tap **Leave game** below the board. Your board is deleted and you no longer appear in the results.
 
 With the laptop server you can put Beatgrid on an iPhone's Home Screen too (Safari: Share, then **Add to Home Screen**). Browsers offer a real install only for the cloud version, which uses HTTPS.
 

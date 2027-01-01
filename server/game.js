@@ -6,7 +6,7 @@
 //   reveal  players see the solution, judge text answers and mark a field
 //   idle    turn is over, bingos are announced
 import { randomBytes, randomInt } from "node:crypto";
-import { CATEGORIES, COLORS, FIRST_YEAR, cleanAnswer } from "../public/categories.js";
+import { CATEGORIES, COLORS, FIRST_YEAR, IDLE_MINUTES, cleanAnswer } from "../public/categories.js";
 
 export const MAX_PLAYERS = 150;
 
@@ -43,6 +43,7 @@ export function newGame(code = newCode()) {
     code,
     phase: "lobby",
     categories: { blue: "artist", green: "title", yellow: "decade", red: "year2" },
+    idleMinutes: 10,
     turn: 0,
     round: null,
     players: {},
@@ -75,6 +76,18 @@ export function setCategories(game, wanted) {
   need(picked.every((k) => Object.hasOwn(CATEGORIES, k)), "Pick a category for every color.");
   need(new Set(picked).size === COLORS.length, "Use each category only once.");
   game.categories = Object.fromEntries(COLORS.map((c, i) => [c, picked[i]]));
+}
+
+export function setIdleMinutes(game, minutes) {
+  need(game.phase === "lobby", "This is fixed once the game has started.");
+  need(IDLE_MINUTES.includes(minutes), "Pick one of the times in the list.");
+  game.idleMinutes = minutes;
+}
+
+export function remove(game, id) {
+  need(Object.hasOwn(game.players, id), "This player has already left.");
+  need(id !== game.hostId, "The master can't be removed.");
+  delete game.players[id];
 }
 
 export function begin(game) {
@@ -200,6 +213,7 @@ export function view(game, role, id, now = Date.now(), online = null) {
     out.waiting = waiting.length;
     if (isHost) out.waitingFor = waiting.map((p) => ({ name: p.name, away: online !== null && !online.has(p.id) }));
     if (phase === "lobby") out.names = all.map((p) => p.name);
+    if (phase === "lobby" && isHost) out.idleMinutes = game.idleMinutes;
   }
   const p = game.players[id];
   if (p) {

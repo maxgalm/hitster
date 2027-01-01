@@ -68,6 +68,7 @@ const room = new Room({
   game, hostKey, findCard,
   send: (ws, message) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message)); },
   changed: () => { save(); armTimer(); },
+  seen: (ws) => ws.seenAt,
   info: (ws) => (ws.role === "player" ? {} : { url: serverUrl(PORT), ...(ws.role === "host" && { deck: DECK_URL }) }),
 });
 const wss = new WebSocketServer({
@@ -81,17 +82,17 @@ const wss = new WebSocketServer({
   },
 });
 
-let roundTimer = null;
+let timer = null;
 function armTimer() {
-  clearTimeout(roundTimer);
-  const { phase, round } = room.game;
-  if (phase === "open" && round.endsAt) roundTimer = setTimeout(() => room.timeUp(), Math.max(0, round.endsAt - Date.now()) + 5);
+  clearTimeout(timer);
+  const at = room.nextTick();
+  if (at) timer = setTimeout(() => { room.tick(); armTimer(); }, Math.max(0, at - Date.now()) + 5);
 }
 
 wss.on("connection", (ws, req) => {
-  Object.assign(ws, { role: null, playerId: null, alive: true, ip: req.socket.remoteAddress });
+  Object.assign(ws, { role: null, playerId: null, alive: true, seenAt: Date.now(), ip: req.socket.remoteAddress });
   room.add(ws);
-  ws.on("pong", () => { ws.alive = true; });
+  ws.on("pong", () => { ws.alive = true; ws.seenAt = Date.now(); });
   ws.on("error", () => ws.terminate());
   ws.on("close", () => room.leave(ws));
   // Pages ask regularly whether the connection still works.
