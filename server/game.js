@@ -36,9 +36,9 @@ export function newBoard() {
 
 export const fullLines = (marks) => LINES.filter((line) => line.every((i) => marks.includes(i)));
 
-export const newCode = (digits) => String(randomInt(10 ** digits)).padStart(digits, "0");
+export const newCode = () => String(randomInt(1_000_000)).padStart(6, "0");
 
-export function newGame(code = newCode(4)) {
+export function newGame(code = newCode()) {
   return {
     code,
     phase: "lobby",

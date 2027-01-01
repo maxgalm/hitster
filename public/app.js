@@ -4,7 +4,6 @@ import qrcode from "/qrcode.mjs";
 const role = { "/host": "host", "/screen": "screen" }[location.pathname] ?? "player";
 // In the cloud anyone can start a game. The laptop's own server removes this mark from the page.
 const cloud = "cloud" in document.body.dataset;
-const digits = cloud ? 6 : 4;
 const app = document.getElementById("app");
 const SHAPES = { blue: "●", green: "▲", yellow: "■", red: "◆" };
 const COLOR_NAMES = { blue: "Blue", green: "Green", yellow: "Yellow", red: "Red" };
@@ -290,7 +289,7 @@ function entryScreen() {
     return `<h1>Beatgrid</h1><div class="panel"><h2>Open the big screen link</h2><p>Use the full link from the master's screen. It includes the game code.</p></div>`;
   }
   return `<h1>Beatgrid</h1><form class="panel" data-do="join">
-      ${field("code", "Game code", `class="code" inputmode="numeric" pattern="[0-9]{${digits}}" maxlength="${digits}" required title="The ${digits}-digit code"`)}
+      ${field("code", "Game code", `class="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required title="The six-digit code"`)}
       ${field("name", "Your name", `maxlength="20" required`)}
       <button class="main">Join game</button></form>${cloud ? `<a class="button" href="/host">Host a game</a>` : ""}`;
 }

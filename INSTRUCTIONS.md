@@ -78,7 +78,7 @@ account by name and email under **User Management** in the Spotify dashboard. Pl
 3. **Master:** scan the QR code in the terminal and enter your name.
    Keep this code private, because anyone who has it can control the game.
 4. **Players:** scan the *second* QR code, shown on the master's phone under "Invite players".
-   Or open the address below it and type the four-digit game code.
+   Or open the address below it and type the six-digit game code.
 5. **Big screen (optional):** open the `BIG SCREEN` link from the terminal in a browser connected to the TV.
 6. **Master:** choose a category for each color, then tap **Start game**. The categories are then fixed.
    Latecomers can still join with the same code.
@@ -111,7 +111,7 @@ These steps are for the master.
 
 ## Guide for players
 
-1. Join with the QR code or the four-digit code, and enter a name.
+1. Join with the QR code or the six-digit code, and enter a name.
 2. When the song plays, send your guess. You can change it until the master closes the answers.
 3. After the reveal:
    - Years and decades are checked for you.

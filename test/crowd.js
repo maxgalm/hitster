@@ -46,11 +46,12 @@ await assert.rejects(open(null, "http://evil.example"));
 const run = async () => {
   server.kill("SIGTERM"); await once(server, "exit");
   const { hostKey, game } = JSON.parse(readFileSync(join(dir, "game.json"), "utf8"));
+  assert.match(game.code, /^\d{6}$/);
   server = await boot();
   const host = await open({ t: "host", key: hostKey });
   await until(() => host.state, "host");
   send(host, "name", { name: "Master" });
-  const wrong = await open({ t: "join", code: game.code === "0000" ? "1111" : "0000", name: "x" });
+  const wrong = await open({ t: "join", code: game.code === "000000" ? "111111" : "000000", name: "x" });
   await until(() => wrong.errors.length, "wrong code refused");
   let t = performance.now();
   const crowd = await Promise.all(Array.from({ length: 149 }, (_, i) => open({ t: "join", code: game.code, name: `Player ${i}` })));

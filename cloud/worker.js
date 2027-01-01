@@ -38,7 +38,7 @@ export default {
       const starts = count("start", request);
       if (++starts.n > STARTS) return Response.json({ message: "Too many new games. Wait a minute and try again." }, { status: 429 });
       for (let i = 0; i < 10; i++) {
-        const code = newCode(6);
+        const code = newCode();
         const hostKey = await env.GAMES.getByName(code).create(code, url.origin);
         if (hostKey) return Response.json({ code, hostKey });
       }
