@@ -363,7 +363,7 @@ function board() {
     const on = me.marks.includes(i);
     const free = me.canMark && !on && c === round.color;
     const undo = me.undo === i; // tapped this turn: a second tap takes it back
-    const cls = ["pad", c, on && "on", inLine.has(i) && "line", free && "free", undo && "undo"].filter(Boolean).join(" ");
+    const cls = ["pad", c, on && "on", inLine.has(i) && "line", free && "free"].filter(Boolean).join(" ");
     const where = `Reihe ${Math.floor(i / 5) + 1}, Spalte ${(i % 5) + 1}`;
     return `<button class="${cls}" data-do="${undo ? "unmark" : "mark"}" data-cell="${i}" ${free || undo ? "" : "disabled"} aria-label="${COLOR_NAMES[c]}, ${where}${on ? ", markiert" : ""}${undo ? ", zurücknehmen" : ""}">${on ? "✕" : SHAPES[c]}</button>`;
   }).join("");
@@ -416,7 +416,7 @@ function resultPanel() {
   if (!me.correct) return `<div class="panel bad"><h2>Diesmal nicht</h2>${said}</div>`;
   const next = me.canMark ? `Markiere jetzt ein Feld in ${COLOR_NAMES[round.color]}.`
     : me.marked ? "Dein Feld ist markiert. Vertippt? Tippe es noch einmal an." : "Alle deine Felder in dieser Farbe sind schon markiert.";
-  return `<div class="panel good" role="status"><h2>Richtig!</h2>${said}<p>${next}</p></div>`;
+  return `<div class="panel good" role="status"><h2>Richtig!</h2>${said}<p class="next">${next}</p></div>`;
 }
 
 // Players who haven't judged their answer or marked their field yet. The master may go on anyway.
