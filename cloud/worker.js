@@ -5,7 +5,7 @@ import { newCode, newGame } from "../server/game.js";
 import { Room, newHostKey } from "../server/room.js";
 
 const KEEP = 24 * 3600 * 1000;    // games are deleted this long after the last action
-const AWAY = 60_000;              // pages report every 20 seconds while they are open
+const AWAY = 75_000;              // pages report every 30 seconds while they are open
 const TRIES = 20, STARTS = 10;    // wrong codes and new games per address and minute
 
 // Counted per running copy of this program, so the limits are a brake, not an exact quota.

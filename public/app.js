@@ -117,10 +117,10 @@ function checkConnection(limit) {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || !ws) return;
   if (ws.readyState === WebSocket.CLOSED) connect();
-  else checkConnection(25_000);
+  else checkConnection(35_000);
 });
 setInterval(() => checkConnection(45_000), 5000);
-setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send("ping"); }, 20_000);
+setInterval(() => { if (ws?.readyState === WebSocket.OPEN) ws.send("ping"); }, 30_000);
 
 function receive(next) {
   const newStep = !state || state.turn !== next.turn || state.phase !== next.phase;
@@ -373,9 +373,10 @@ const legend = () => `<ul class="legend">${COLORS.map((c) => `<li>${SHAPES[c]} $
 
 function songPanel() {
   const s = state.round?.song;
-  const [first, ...rest] = [s?.title, s?.artist, s?.year].filter(Boolean);
-  if (!first) return "";
-  return `<div class="panel"><h2>${esc(first)}</h2>${rest.length ? `<p>${esc(rest.join(", "))}</p>` : ""}</div>`;
+  if (!s?.title && !s?.artist && !s?.year) return "";
+  // A music card in the color of the category: artist on top, the year large, the title below.
+  const line = (cls, value) => `<p class="${cls}">${esc(value || "")}</p>`;
+  return `<div class="songcard ${state.round.color}">${line("artist", s.artist)}${line("year", s.year)}${line("title", s.title)}</div>`;
 }
 
 function bingoPanel() {

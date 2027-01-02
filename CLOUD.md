@@ -26,7 +26,7 @@ Run these in the `hitster` folder:
    npm run deploy
    ```
 
-The last lines show your address, such as `https://beatgrid.<your-name>.workers.dev`. Share it with anyone who wants to play.
+The last lines show your address, such as `https://play.<your-name>.workers.dev`. Share it with anyone who wants to play.
 After changing the code, run `npm run deploy` again. Avoid doing that during a game.
 
 To take the page offline and delete all games, run `npx wrangler delete`.

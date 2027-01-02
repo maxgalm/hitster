@@ -67,7 +67,7 @@ export class Room {
         this.masterActed();
         hostActions[m.t](this, m);
         this.changed();
-        this.sendAll();
+        this.sendAll(client);
       }
     } catch (error) {
       if (error instanceof rules.GameError) return this.send(client, { t: "error", message: error.message });
@@ -145,22 +145,28 @@ export class Room {
     this.sendAll();
   }
 
-  sendView(client) {
+  // always: the device asked for something and waits for the answer. Otherwise the view is
+  // only sent if it differs from the last one; the time left alone doesn't count, pages count down themselves.
+  sendView(client, always = true) {
     if (!client.role) return;
     const online = client.role === "player" ? null
       : new Set([...this.clients].filter((c) => c.playerId && this.online(c)).map((c) => c.playerId));
     const state = rules.view(this.game, client.role, client.playerId, Date.now(), online);
     if (online) state.online = online.size;
-    this.send(client, { t: "state", state: { ...state, ...this.info(client) } });
+    const full = { ...state, ...this.info(client) };
+    const view = JSON.stringify(full, (key, value) => (key === "msLeft" ? undefined : value));
+    if (!always && view === client.last) return;
+    client.last = view;
+    this.send(client, { t: "state", state: full });
   }
-  sendAll() { this.clients.forEach((c) => this.sendView(c)); }
+  sendAll(actor) { this.clients.forEach((c) => this.sendView(c, c === actor)); }
 
   // 150 single answers must not cause 150 redraws a second on the master's phone.
   sendCounts() {
     this.countTimer ??= setTimeout(() => {
       this.countTimer = null;
-      this.clients.forEach((c) => { if (c.role !== "player") this.sendView(c); });
-    }, 250);
+      this.clients.forEach((c) => { if (c.role !== "player") this.sendView(c, false); });
+    }, 500);
   }
 
   // Wrong codes per device, so nobody can simply try them all.

@@ -202,3 +202,19 @@ test("the game mode is the master's choice and survives starting over", () => {
   say(host, "reset");
   assert.equal(room.game.mode, "points");
 });
+
+test("only devices whose view changed get a new one, but whoever asked is always answered", () => {
+  const { room, say, host, players: [ann, ben] } = setup();
+  const states = (c) => c.got.filter((m) => m.t === "state").length;
+  say(host, "idle", { minutes: 10 });
+  const before = [states(ann), states(ben), states(host)];
+  say(host, "idle", { minutes: 15 }); // players don't see this setting
+  assert.deepEqual([states(ann), states(ben), states(host)], [before[0], before[1], before[2] + 1]);
+  say(host, "begin");
+  say(host, "start", { color: "blue" });
+  say(ann, "answer", { value: "Abba" });
+  const own = states(ann), other = states(ben);
+  say(ann, "answer", { value: "Abba" }); // the page waits for this to close the input
+  assert.equal(states(ann), own + 1);
+  assert.equal(states(ben), other);
+});
