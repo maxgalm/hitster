@@ -517,7 +517,7 @@ function playerScreen() {
     <p class="quiet">Das ist dein Board:</p>${board()}${legend()}`;
   if (phase === "open") return `<h1>Der nächste Song läuft. Hör zu und rate mit.</h1>${tag()}<canvas class="record" data-anim="play" width="880" height="680" aria-hidden="true"></canvas>${answerForm()}`;
   if (phase === "locked") return `<h1>Keine Antworten mehr</h1>${tag()}<p>Gleich kommt die Auflösung.</p>${me.answer !== null ? `<p>Deine Antwort: <strong>${esc(me.answer)}</strong></p>` : ""}${board()}`;
-  if (phase === "reveal") return `${tag()}${songPanel()}${resultPanel()}${board()}`;
+  if (phase === "reveal") return `${tag()}${songPanel()}${resultPanel()}${board()}${legend()}`;
   if (phase === "ended") return `<h1>Endergebnis</h1>${finalPanel()}`;
   return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Macht euch bereit!"}</h1>${bingoPanel()}<p>Warte auf den nächsten Song…</p>${board()}
     <p class="quiet">${plural(me.hits, "richtige Antwort", "richtige Antworten")}${me.streak > 1 ? `, ${me.streak} in Folge` : ""}</p>${legend()}`;
@@ -558,7 +558,7 @@ function hostScreen() {
       ${field("year", "Jahr", `inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${CATEGORIES[state.round.category].check === "year" ? "required" : ""}`)}
       <button class="main">Für alle auflösen</button></form>${SKIP_BUTTON}`;
   if (phase === "reveal") return `${tag()}${songPanel()}
-      ${waitingPanel()}${resultPanel()}${board()}`;
+      ${waitingPanel()}${resultPanel()}${board()}${legend()}`;
   return `<h1>Endergebnis</h1>${finalPanel()}<button class="main" data-do="reset">Neues Spiel</button>`;
 }
 
