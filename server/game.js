@@ -120,6 +120,15 @@ export function lock(game) {
   game.phase = "locked";
 }
 
+// Drops the running turn, for example if the wrong song plays. Nothing of it counts,
+// and its number is used again.
+export function skip(game) {
+  need(game.phase === "open" || game.phase === "locked", "Diese Runde lässt sich nicht mehr überspringen.");
+  game.turn--;
+  game.round = null;
+  game.phase = "idle";
+}
+
 export function reveal(game, song) {
   need(game.phase === "locked", "Schließ zuerst die Antworten.");
   const category = CATEGORIES[game.round.category];

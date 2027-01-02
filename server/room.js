@@ -228,6 +228,10 @@ const hostActions = {
   lock: (room) => rules.lock(room.game),
   reveal: (room, m) => rules.reveal(room.game, m.song),
   finish: (room) => rules.finishTurn(room.game),
+  skip: (room) => {
+    rules.skip(room.game);
+    room.clients.forEach((c) => { if (c.role && c.role !== "host") room.send(c, { t: "notice", message: "Die Spielleitung hat die Runde übersprungen." }); });
+  },
   end: (room) => rules.end(room.game),
   reset: (room) => {
     const { categories, idleMinutes } = room.game;

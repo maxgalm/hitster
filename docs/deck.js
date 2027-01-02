@@ -135,5 +135,13 @@ try {
   else if (!spotify.signedIn()) say("Verbinde einmal dein Spotify-Premium-Konto, um von hier Songs abzuspielen.");
   else if (!(await listDevices())) say(NO_PLAYER);
   else if (mode === "scan") await startCamera();
+  else if (mode === "stop" && back) {
+    try {
+      await spotify.pause(device);
+      location.href = back;
+    } catch {
+      say("Der Song ließ sich nicht anhalten. Halte ihn in der Spotify-App an und geh dann zurück zum Spiel.");
+    }
+  }
   else say(back ? "Steuere die Musik und geh dann zurück zum Spiel." : "Bereit. Starte das Scannen aus dem Spiel unter der Adresse deines Laptops.");
 } catch (error) { problem(error); }

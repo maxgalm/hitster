@@ -108,7 +108,7 @@ These steps are for the master.
 5. Compare the title, artist and year with the printed card, and correct them if needed. Tap **Für alle auflösen**.
 6. A yellow box names the players who are still choosing. Wait until it says **Alle sind fertig**, then tap **Runde abschließen**. You can also tap **Trotzdem abschließen**, but then those players lose their field for this turn. New bingos are announced to everyone.
 
-**Musiksteuerung** lets you pause, resume, restart the song or choose another speaker.
+Wrong song, or something else went wrong? Tap **Runde überspringen** any time before the reveal. Nothing of that\nturn counts, everyone is told, and you are back at the category choice. Spotify is paused for you.\n\n**Musiksteuerung** lets you pause, resume, restart the song or choose another speaker.
 
 ## Manage players
 

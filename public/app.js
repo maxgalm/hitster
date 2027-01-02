@@ -34,6 +34,7 @@ let state = null;
 let deadline = null;
 let drafts = { code: linkCode };          // what is typed but not sent yet
 let changing = false;                      // player reopened an already sent answer
+let stopMusic = false;                     // master skipped a turn while Spotify plays it
 let color = store.get("color");            // master's choice for the next turn
 let seconds = store.get("seconds") ?? "60";
 
@@ -127,6 +128,11 @@ function receive(next) {
   if (role === "host" && newStep && next.phase === "locked") {
     const s = next.round.song ?? {};
     drafts = { title: s.title ?? "", artist: s.artist ?? "", year: s.year ?? "" };
+  }
+  if (stopMusic && next.phase === "idle") {
+    stopMusic = false;
+    location.href = deckUrl("stop"); // the scanner page pauses Spotify and comes back
+    return;
   }
   const card = scannedCard;
   scannedCard = null; // a card counts only for the turn it was scanned in
@@ -468,6 +474,7 @@ function playerScreen() {
     <p class="quiet">${plural(me.hits, "richtige Antwort", "richtige Antworten")}${me.streak > 1 ? `, ${me.streak} in Folge` : ""}</p>${legend()}`;
 }
 
+const SKIP_BUTTON = `<button class="plain" data-do="skip">Runde überspringen</button>`;
 function hostScreen() {
   const { phase, me } = state;
   const music = state.deck ? `<a class="button" href="${esc(deckUrl("controls"))}">Musiksteuerung</a>` : "";
@@ -493,12 +500,12 @@ function hostScreen() {
       <p class="quiet">Code ${state.code}, ${state.online} von ${state.players} verbunden</p>
       ${music}`;
   if (phase === "open") return `<h1>Der Song läuft</h1>${tag()}
-      <div class="panel"><h2>${state.answered} von ${state.players} haben geantwortet</h2><button class="main" data-do="lock">Antworten schließen</button>${music}</div>${answerForm()}${board()}`;
+      <div class="panel"><h2>${state.answered} von ${state.players} haben geantwortet</h2><button class="main" data-do="lock">Antworten schließen</button>${music}${SKIP_BUTTON}</div>${answerForm()}${board()}`;
   if (phase === "locked") return `<h1>Prüf die Karte</h1>${tag()}<form class="panel" data-do="reveal">
       <p>${state.round.song ? "Korrigiere, was von der gedruckten Karte abweicht." : state.deck ? "Diese Karte ist nicht in der Liste. Gib ein, was auf der Karte steht." : "Gib ein, was auf der Karte steht. Nach der Auflösung sehen es alle."}</p>
       ${field("title", "Songtitel", needed("title"))}${field("artist", "Interpret", needed("artist"))}
       ${field("year", "Jahr", `inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${CATEGORIES[state.round.category].check === "year" ? "required" : ""}`)}
-      <button class="main">Für alle auflösen</button></form>`;
+      <button class="main">Für alle auflösen</button></form>${SKIP_BUTTON}`;
   if (phase === "reveal") return `${tag()}${songPanel()}
       ${waitingPanel()}${resultPanel()}${board()}`;
   return `<h1>Endergebnis</h1>${finalPanel()}<button class="main" data-do="reset">Neues Spiel</button>`;
@@ -573,6 +580,11 @@ const clicks = {
     else ask("Spiel verlassen?", "Dein Board wird gelöscht.", "Verlassen", () => send("leave"));
   },
   lock: () => send("lock"),
+  // The Hitster app can't be stopped from here, so in that case the question says so.
+  skip: () => ask("Runde überspringen?", `Die Antworten werden nicht gewertet.${state.deck ? "" : " Halte den Song in der Hitster-App an."}`, "Überspringen", () => {
+    stopMusic = Boolean(state.deck) && ws?.readyState === WebSocket.OPEN;
+    send("skip");
+  }),
   finish: () => send("finish"),
   end: () => { sheet.close(); ask("Spiel beenden?", "Alle sehen das Endergebnis.", "Beenden", () => send("end")); },
   reset: () => { sheet.close(); ask("Neu anfangen?", "Das aktuelle Spiel wird gelöscht und alle müssen neu beitreten.", "Neu anfangen", () => send("reset")); },

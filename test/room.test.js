@@ -51,6 +51,30 @@ test("leaving after the end keeps the final results complete", () => {
   assert.ok(has("Ann"));
 });
 
+test("the master can skip a turn until it is revealed, and nothing of it counts", () => {
+  const { room, say, host, players: [ann], last } = setup();
+  say(host, "begin");
+  for (const locked of [false, true]) {
+    say(host, "start", { color: "blue" });
+    say(ann, "answer", { value: "x" });
+    if (locked) say(host, "lock");
+    say(ann, "skip");
+    assert.notEqual(room.game.phase, "idle");
+    say(host, "skip");
+    assert.equal(room.game.phase, "idle");
+    assert.equal(room.game.turn, 0);
+    assert.match(last(ann, "notice").message, /übersprungen/);
+    assert.equal(last(host, "notice"), undefined);
+  }
+  say(host, "start", { color: "blue" });
+  assert.equal(last(ann, "state").state.me.answer, null);
+  say(host, "lock");
+  say(host, "reveal", { song: { title: "T" } });
+  say(host, "skip");
+  assert.match(last(host, "error").message, /nicht mehr überspringen/);
+  assert.equal(room.game.phase, "reveal");
+});
+
 test("only the master removes players, and never themselves", () => {
   const { say, host, players: [ann, ben], last, has } = setup();
   say(ann, "kick", { names: ["Ben"] });

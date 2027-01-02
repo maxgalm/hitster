@@ -49,7 +49,7 @@ Each turn:
 4. Enter what the card says and tap **Für alle auflösen**. Only what the category needs is required.
 5. Wait for **Alle sind fertig**, then tap **Runde abschließen**.
 
-Keep using the same phone and browser as master, because that browser holds the key to your game.
+To drop a turn before the reveal, tap **Runde überspringen**. Nothing of it counts. Stop the song in the Hitster app\nyourself; Beatgrid can't control it.\n\nKeep using the same phone and browser as master, because that browser holds the key to your game.
 Don't use a private window: closing it loses the key. [INSTRUCTIONS.md](INSTRUCTIONS.md#categories) describes the categories, how to [manage players](INSTRUCTIONS.md#manage-players) and the rules.
 
 ## Install it like an app
