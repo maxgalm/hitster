@@ -36,24 +36,24 @@ export default {
     if (url.pathname === "/api/games" && request.method === "POST") {
       if (!ownPage) return new Response("Forbidden", { status: 403 });
       const starts = count("start", request);
-      if (++starts.n > STARTS) return Response.json({ message: "Too many new games. Wait a minute and try again." }, { status: 429 });
+      if (++starts.n > STARTS) return Response.json({ message: "Zu viele neue Spiele. Warte eine Minute und versuch es dann noch einmal." }, { status: 429 });
       for (let i = 0; i < 10; i++) {
         const code = newCode();
         const hostKey = await env.GAMES.getByName(code).create(code, url.origin);
         if (hostKey) return Response.json({ code, hostKey });
       }
-      return Response.json({ message: "No free game code found. Try again." }, { status: 503 });
+      return Response.json({ message: "Kein freier Spielcode gefunden. Versuch es noch einmal." }, { status: 503 });
     }
 
     if (url.pathname === "/ws" && request.headers.get("upgrade") === "websocket") {
       if (!ownPage) return new Response("Forbidden", { status: 403 });
       const code = url.searchParams.get("code") ?? "";
       const tries = count("code", request);
-      if (tries.n >= TRIES) return refuse("Too many wrong codes. Wait a minute and try again.");
+      if (tries.n >= TRIES) return refuse("Zu viele falsche Codes. Warte eine Minute und versuch es dann noch einmal.");
       const answer = /^\d{6}$/.test(code) ? await env.GAMES.getByName(code).fetch(request) : null;
       if (answer?.status === 101) return answer;
       tries.n++;
-      return refuse("There is no game with this code. Check the master's screen.");
+      return refuse("Es gibt kein Spiel mit diesem Code. Schau auf den Bildschirm der Spielleitung.");
     }
     return new Response("Not found", { status: 404 });
   },
@@ -163,7 +163,7 @@ export class Game extends DurableObject {
   // Ends the time to answer, drops absent players, and deletes the game when nobody has used it for a day.
   async alarm() {
     if (!this.room) return;
-    if (Date.now() - this.usedAt >= KEEP) return this.delete("This game has expired.");
+    if (Date.now() - this.usedAt >= KEEP) return this.delete("Dieses Spiel ist abgelaufen.");
     this.alarmAt = null;
     this.room.tick();
     this.schedule();

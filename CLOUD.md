@@ -35,17 +35,19 @@ To take the page offline and delete all games, run `npx wrangler delete`.
 
 You need Hitster cards and the Hitster app.
 
-1. Open the address and tap **Host a game**, then **Start a game**. Enter your name.
+1. Open the address and tap **Spiel erstellen**, then **Neues Spiel erstellen**. Enter your name.
 2. Players scan the QR code on your screen, or open the address and type the six-digit code.
-3. Choose a category for each color and when inactive players drop out, then tap **Start game**.
+3. Choose a category for each color and when inactive players drop out, then tap **Spiel starten**.
+
+Latecomers can join at any time: open the menu **☰** and choose **Spieler einladen** to show the QR code and game code.
 
 Each turn:
 
-1. Pick a category and tap **Start turn**.
+1. Pick a category and tap **Runde starten**.
 2. Switch to the Hitster app, scan a card and play the song. Don't look at the title if you are guessing too.
-3. Return to Beatgrid and send your own guess. Tap **Close answers** when most people have answered.
-4. Enter what the card says and tap **Reveal to everyone**. Only what the category needs is required.
-5. Wait for **Everyone is done**, then tap **Finish turn**.
+3. Return to Beatgrid and send your own guess. Tap **Antworten schließen** when most people have answered.
+4. Enter what the card says and tap **Für alle auflösen**. Only what the category needs is required.
+5. Wait for **Alle sind fertig**, then tap **Runde abschließen**.
 
 Keep using the same phone and browser as master, because that browser holds the key to your game.
 Don't use a private window: closing it loses the key. [INSTRUCTIONS.md](INSTRUCTIONS.md#categories) describes the categories, how to [manage players](INSTRUCTIONS.md#manage-players) and the rules.
@@ -66,8 +68,8 @@ The icon opens Beatgrid full screen. Installing is optional: guests can scan the
 
 - **It is public.** Anyone with the address can start a game, and anyone with a game's code can join that game.
 - **What is stored:** the names players choose, their answers and boards. A game is deleted 24 hours after its last action.
-- **Close game and leave**, in the master's menu, ends the game for everyone and deletes it right away.
-- **Start over** keeps the same code, but everyone must join again.
+- **Spiel schließen und verlassen**, in the master's menu, ends the game for everyone and deletes it right away.
+- **Neu anfangen** keeps the same code, but everyone must join again.
 - **Free limits:** Cloudflare's free plan has [daily limits](https://developers.cloudflare.com/durable-objects/platform/pricing/).
   If one is used up, games stop working until midnight UTC. A party is far below them.
 - **Limits per internet connection:** 10 new games and 20 wrong codes a minute.

@@ -1,9 +1,8 @@
-/* Dark, quiet surfaces in the color palette of hitstergame.com; the darker pink of the main buttons keeps their white text readable. */
+/* Dark, quiet surfaces in the color palette of hitstergame.com. Color stands for a category, so the main buttons are white. */
 :root {
   color-scheme: dark;
   --bg: #00161d; --text: #fff; --soft: #a9b6ba;
   --surface: rgb(255 255 255 / .07); --fill: rgb(255 255 255 / .11); --hair: rgb(255 255 255 / .14);
-  --pink: #e6007e;
   /* The four board colors. "red" is the game's internal name for the pink field. */
   --blue: #06aee3; --green: #12d67a; --yellow: #fec601; --red: #ff0081;
 }
@@ -41,7 +40,7 @@ button, .button {
   border: 0; background: var(--fill); color: var(--text); text-align: center; text-decoration: none; display: block; width: 100%;
   transition: opacity .15s, transform .15s;
 }
-button.main, .button.main { background: var(--pink); color: #fff; }
+button.main, .button.main { background: var(--text); color: var(--bg); }
 button:hover:enabled, .button:hover { opacity: .88; }
 button:active:enabled, .button:active { transform: scale(.97); opacity: .75; }
 button:disabled { opacity: .4; cursor: default; }
@@ -97,6 +96,8 @@ ul { list-style: none; padding: 0; }
 .joincode { font-size: 56px; font-weight: 700; letter-spacing: .08em; line-height: 1; font-variant-numeric: tabular-nums; }
 .qr svg { width: 100%; max-width: 220px; height: auto; display: block; border-radius: 14px; }
 .url { overflow-wrap: anywhere; }
+.invite > p { text-align: center; }
+.invite .qr svg { max-width: 260px; margin-inline: auto; }
 .catrow { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: center; }
 .catrow span { background: var(--c); color: var(--on); height: 50px; border-radius: 12px; display: grid; place-items: center; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -109,6 +110,15 @@ dialog {
   background: #14282e; color: var(--text); border-radius: 20px 20px 0 0; overflow-y: auto; overscroll-behavior: contain;
 }
 dialog > div { padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+/* During a game the menu reaches up to about the middle of the screen, mostly for the ranking. */
+#sheet > .tall { height: 55dvh; display: flex; flex-direction: column; }
+#sheet .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#sheet td { padding-block: 10px; }
+#sheet .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#sheet .actions button { flex: 1 1 140px; font-size: 15px; padding: 8px 12px; }
+.pick li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--hair); }
+.pick label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 17px; color: var(--text); overflow-wrap: anywhere; cursor: pointer; }
+.pick input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--text); }
 #question { inset: 0; margin: auto; width: calc(100% - 48px); max-width: 340px; height: fit-content; border-radius: 20px; }
 #question form { padding: 24px 16px 16px; gap: 8px; text-align: center; }
 #question .pair { margin-top: 12px; }

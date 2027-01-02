@@ -53,13 +53,13 @@ export function newGame(code = newCode()) {
 }
 
 export function join(game, name, isHost = false) {
-  need(game.phase !== "ended", "This game has already ended.");
+  need(game.phase !== "ended", "Dieses Spiel ist schon vorbei.");
   const clean = String(name ?? "").replace(/\s+/g, " ").trim();
-  need(clean.length >= 1 && clean.length <= 20, "Choose a name with 1 to 20 characters.");
+  need(clean.length >= 1 && clean.length <= 20, "Wähle einen Namen mit 1 bis 20 Zeichen.");
   const all = Object.values(game.players);
-  need(!all.some((p) => p.name.toLowerCase() === clean.toLowerCase()), "That name is taken. Try another one.");
+  need(!all.some((p) => p.name.toLowerCase() === clean.toLowerCase()), "Der Name ist schon vergeben. Nimm einen anderen.");
   // One seat is always kept for the master.
-  need(isHost || all.length < MAX_PLAYERS - (game.hostId ? 0 : 1), "This game is full.");
+  need(isHost || all.length < MAX_PLAYERS - (game.hostId ? 0 : 1), "Dieses Spiel ist voll.");
   const player = {
     id: newId(), name: clean, board: newBoard(), marks: [],
     answer: null, correct: null, marked: false,
@@ -71,34 +71,34 @@ export function join(game, name, isHost = false) {
 }
 
 export function setCategories(game, wanted) {
-  need(game.phase === "lobby", "Categories are fixed once the game has started.");
+  need(game.phase === "lobby", "Nach dem Start lassen sich die Kategorien nicht mehr ändern.");
   const picked = COLORS.map((c) => wanted?.[c]);
-  need(picked.every((k) => Object.hasOwn(CATEGORIES, k)), "Pick a category for every color.");
-  need(new Set(picked).size === COLORS.length, "Use each category only once.");
+  need(picked.every((k) => Object.hasOwn(CATEGORIES, k)), "Wähle für jede Farbe eine Kategorie.");
+  need(new Set(picked).size === COLORS.length, "Jede Kategorie darf nur einmal vorkommen.");
   game.categories = Object.fromEntries(COLORS.map((c, i) => [c, picked[i]]));
 }
 
 export function setIdleMinutes(game, minutes) {
-  need(game.phase === "lobby", "This is fixed once the game has started.");
-  need(IDLE_MINUTES.includes(minutes), "Pick one of the times in the list.");
+  need(game.phase === "lobby", "Das lässt sich nach dem Start nicht mehr ändern.");
+  need(IDLE_MINUTES.includes(minutes), "Wähle eine Zeit aus der Liste.");
   game.idleMinutes = minutes;
 }
 
 export function remove(game, id) {
-  need(Object.hasOwn(game.players, id), "This player has already left.");
-  need(id !== game.hostId, "The master can't be removed.");
+  need(Object.hasOwn(game.players, id), "Dieser Spieler ist schon weg.");
+  need(id !== game.hostId, "Die Spielleitung kann nicht entfernt werden.");
   delete game.players[id];
 }
 
 export function begin(game) {
-  need(game.phase === "lobby", "The game is already running.");
-  need(game.hostId, "Enter your name first.");
+  need(game.phase === "lobby", "Das Spiel läuft schon.");
+  need(game.hostId, "Gib zuerst deinen Namen ein.");
   game.phase = "idle";
 }
 
 export function startRound(game, { color, card = null, seconds = 0 }, now = Date.now()) {
-  need(game.phase === "idle", "Finish the current turn first.");
-  need(COLORS.includes(color), "Pick a color first.");
+  need(game.phase === "idle", "Schließ zuerst die laufende Runde ab.");
+  need(COLORS.includes(color), "Wähle zuerst eine Farbe.");
   const limit = Math.min(Math.max(Number(seconds) || 0, 0), 600);
   for (const p of Object.values(game.players)) Object.assign(p, { answer: null, correct: null, marked: false });
   game.turn++;
@@ -108,24 +108,24 @@ export function startRound(game, { color, card = null, seconds = 0 }, now = Date
 }
 
 export function answer(game, id, raw) {
-  need(game.phase === "open", "Answers are closed.");
+  need(game.phase === "open", "Es werden keine Antworten mehr angenommen.");
   const value = cleanAnswer(game.round.category, raw);
   need(value !== null, CATEGORIES[game.round.category].input === "year"
-    ? `Enter a year from ${FIRST_YEAR} to ${new Date().getFullYear()}.` : "Enter an answer first.");
+    ? `Gib ein Jahr von ${FIRST_YEAR} bis ${new Date().getFullYear()} ein.` : "Gib zuerst eine Antwort ein.");
   game.players[id].answer = value;
 }
 
 export function lock(game) {
-  need(game.phase === "open", "No round is open.");
+  need(game.phase === "open", "Gerade läuft keine Runde.");
   game.phase = "locked";
 }
 
 export function reveal(game, song) {
-  need(game.phase === "locked", "Close the answers first.");
+  need(game.phase === "locked", "Schließ zuerst die Antworten.");
   const category = CATEGORIES[game.round.category];
   const year = Number(song?.year) || null;
   const validYear = Number.isInteger(year) && year >= FIRST_YEAR && year <= new Date().getFullYear();
-  need(validYear || (year === null && category.check === "self"), "Enter the year printed on the card.");
+  need(validYear || (year === null && category.check === "self"), "Gib das Jahr ein, das auf der Karte steht.");
   game.round.song = {
     title: String(song.title ?? "").trim().slice(0, 200),
     artist: String(song.artist ?? "").trim().slice(0, 200),
@@ -140,7 +140,7 @@ export function reveal(game, song) {
 
 export function judge(game, id, correct) {
   const p = game.players[id];
-  need(game.phase === "reveal" && p.correct === null, "There is nothing to confirm right now.");
+  need(game.phase === "reveal" && p.correct === null, "Gerade gibt es nichts zu bestätigen.");
   p.correct = correct === true;
 }
 
@@ -152,14 +152,14 @@ export const canMark = (game, p) =>
 
 export function mark(game, id, cell) {
   const p = game.players[id];
-  need(canMark(game, p), "You can't mark a field right now.");
-  need(freeCells(game, p).includes(cell), "Pick a free field in this turn's color.");
+  need(canMark(game, p), "Du kannst gerade kein Feld markieren.");
+  need(freeCells(game, p).includes(cell), "Wähle ein freies Feld in der Farbe dieser Runde.");
   p.marks.push(cell);
   p.marked = true;
 }
 
 export function finishTurn(game) {
-  need(game.phase === "reveal", "Reveal the song first.");
+  need(game.phase === "reveal", "Löse zuerst den Song auf.");
   for (const p of Object.values(game.players)) {
     if (p.correct) {
       p.hits++;
@@ -175,7 +175,7 @@ export function finishTurn(game) {
 }
 
 export function end(game) {
-  need(game.phase === "idle", "Finish the current turn first.");
+  need(game.phase === "idle", "Schließ zuerst die laufende Runde ab.");
   game.phase = "ended";
 }
 

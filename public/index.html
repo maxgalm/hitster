@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,17 +14,17 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body data-cloud>
-  <main id="app"><p class="quiet">Connecting…</p></main>
-  <dialog id="sheet" aria-label="Leaderboard"></dialog>
+  <main id="app"><p class="quiet">Verbinde…</p></main>
+  <dialog id="sheet" aria-label="Menü"></dialog>
   <dialog id="question" aria-labelledby="questionTitle" aria-describedby="questionText">
     <form method="dialog">
       <h2 id="questionTitle"></h2>
       <p id="questionText" class="quiet"></p>
-      <div class="pair"><button value="">Cancel</button><button class="main" value="yes"></button></div>
+      <div class="pair"><button value="">Abbrechen</button><button class="main" value="yes"></button></div>
     </form>
   </dialog>
   <p id="toast" role="alert" hidden></p>
-  <p id="offline" role="status" hidden>Connection lost. Reconnecting…</p>
+  <p id="offline" role="status" hidden>Verbindung verloren. Neuer Versuch…</p>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

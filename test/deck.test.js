@@ -40,7 +40,7 @@ test("play targets the chosen device, and a missing player is explained", async 
   assert.match(calls.at(-1).url, /device_id=dev%201$/);
   assert.deepEqual(JSON.parse(calls.at(-1).body), { uris: ["spotify:track:abc"], position_ms: 0 });
   reply = () => json({ error: { message: "x" } }, 404);
-  await assert.rejects(spotify.play("abc", ""), /Open the Spotify app/);
+  await assert.rejects(spotify.play("abc", ""), /Öffne die Spotify-App/);
 });
 
 test("an expired session renews itself", async () => {

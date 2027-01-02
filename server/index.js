@@ -47,7 +47,7 @@ files.set("index.html", String(files.get("index.html")).replace(" data-cloud", "
 const http = createServer((req, res) => {
   if (!mayConnect(req.socket.remoteAddress)) {
     res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
-    return res.end("This game is only available on the host's Wi-Fi.");
+    return res.end("Dieses Spiel ist nur im WLAN des Gastgebers erreichbar.");
   }
   const path = req.url.split("?")[0];
   const name = pages[path] ?? path.slice(1);

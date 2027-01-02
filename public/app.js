@@ -6,14 +6,14 @@ const role = { "/host": "host", "/screen": "screen" }[location.pathname] ?? "pla
 const cloud = "cloud" in document.body.dataset;
 const app = document.getElementById("app");
 const SHAPES = { blue: "●", green: "▲", yellow: "■", red: "◆" };
-const COLOR_NAMES = { blue: "Blue", green: "Green", yellow: "Yellow", red: "Pink" };
+const COLOR_NAMES = { blue: "Blau", green: "Grün", yellow: "Gelb", red: "Pink" };
 
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const plural = (n, one, many = one) => `${n} ${n === 1 ? one : many}`;
 
 // Links carry their details after the "#", so they never reach server logs.
 // "?code=" is accepted too, in case someone types it.
@@ -58,7 +58,7 @@ function connect() {
     if (data === "pong") return;
     const m = JSON.parse(data);
     if (m.t === "error" || m.t === "notice") return toast(m.message);
-    if (m.t === "ranking") return showLeaderboard(m.ranking);
+    if (m.t === "ranking") { ranking = m.ranking; if (sheet.open) showMenu(); return; }
     if (m.t === "joined") {
       store.set("playerId", m.id);
       store.set("code", joining.code);
@@ -92,7 +92,7 @@ function leave() {
   entry();
 }
 const send = (t, more = {}) => {
-  if (ws?.readyState !== WebSocket.OPEN) return toast("Not connected. Try again in a moment.");
+  if (ws?.readyState !== WebSocket.OPEN) return toast("Keine Verbindung. Versuch es gleich noch einmal.");
   ws.send(JSON.stringify({ t, ...more }));
 };
 // A phone that slept or changed Wi-Fi can hold a dead connection that still counts as open.
@@ -115,12 +115,12 @@ function receive(next) {
   const newStep = !state || state.turn !== next.turn || state.phase !== next.phase;
   // A new song or solution needs the player's attention; otherwise an open leaderboard is refreshed.
   const closeSheet = sheet.open && newStep && next.phase !== "idle";
-  const newRanking = sheet.open && !closeSheet && sheet.dataset.view === "ranking" && (newStep || state.players !== next.players);
+  const newRanking = sheet.open && !closeSheet && (newStep || state.players !== next.players);
   if (closeSheet) sheet.close();
   if (newRanking) send("ranking");
   if (newStep) { drafts = {}; changing = false; }
   state = next;
-  if (sheet.open && sheet.dataset.view === "menu") showMenu();
+  if (sheet.open) showMenu();
   deadline = next.round?.msLeft != null ? Date.now() + next.round.msLeft : null;
   if (role === "host" && newStep && next.phase === "locked") {
     const s = next.round.song ?? {};
@@ -142,37 +142,68 @@ function toast(text) {
   toastTimer = setTimeout(() => { box.hidden = true; }, 4500);
 }
 
-// ---------- menu and leaderboard, on a sheet from below ----------
+// ---------- menu with the leaderboard, on a sheet from below ----------
 const sheet = document.getElementById("sheet");
 sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); }); // beside the sheet
-function showSheet(view, title, html) {
-  sheet.dataset.view = view;
-  sheet.setAttribute("aria-label", title);
-  sheet.innerHTML = `<div><div class="row"><h2>${title}</h2><button class="small" data-do="closeSheet">Done</button></div>${html}</div>`;
-  if (!sheet.open) sheet.showModal();
-}
-function showLeaderboard(ranking) {
-  if (state) showSheet("ranking", "Leaderboard", rankTable(ranking, role === "host"));
-}
-// What can be done besides playing the current turn. The red entry comes last.
+// The current ranking, and below it what can be done besides playing the turn. The red entry comes last.
+let ranking = [];
+let menuPage = "menu"; // or "players", where the master removes them, or "invite"
+const picked = new Set(); // names ticked there
+const isRunning = () => state.phase !== "lobby" && state.phase !== "ended";
 function showMenu() {
   const { phase, turn } = state;
-  const running = phase !== "lobby" && phase !== "ended";
+  const running = isRunning();
   const host = role === "host";
+  if (menuPage === "players") return drawSheet(playersPage());
+  if (menuPage === "invite") return drawSheet(invitePage());
   const items = [
-    running && `<button data-do="leaderboard">${host ? "Leaderboard and players" : "Leaderboard"}</button>`,
-    host && running && turn > 0 && `<button data-do="end" ${phase === "idle" ? "" : "disabled"}>${phase === "idle" ? "End game" : "End game (after this turn)"}</button>`,
-    host && phase !== "ended" && `<button data-do="reset">Start over with a new game</button>`,
+    phase !== "ended" && `<button data-do="invite">Spieler einladen</button>`,
+    host && phase !== "ended" && `<button data-do="players">Spieler entfernen</button>`,
+    host && running && turn > 0 && `<button data-do="end" ${phase === "idle" ? "" : "disabled"}>${phase === "idle" ? "Spiel beenden" : "Spiel beenden (nach dieser Runde)"}</button>`,
+    host && phase !== "ended" && `<button data-do="reset">Neu anfangen</button>`,
     // The laptop's master has nowhere else to go: that game belongs to the laptop.
-    (!host || cloud) && `<button class="leave" data-do="leave">${host ? "Close game and leave" : "Leave game"}</button>`,
+    (!host || cloud) && `<button class="leave" data-do="leave">${host ? "Spiel schließen und verlassen" : "Spiel verlassen"}</button>`,
   ];
-  showSheet("menu", "Menu", items.filter(Boolean).join(""));
+  drawSheet(`<div class="${running ? "tall" : ""}"><h2>${running ? "Rangliste" : "Menü"}</h2>
+    ${running ? `<div class="scroll">${rankTable(ranking)}</div>` : ""}<div class="actions">${items.filter(Boolean).join("")}</div></div>`);
 }
-const MENU_BUTTON = `<header class="top"><button class="menu" data-do="menu" aria-label="Menu" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button></header>`;
-const rankTable = (ranking, remove) => `<table><thead><tr><th></th><th>Player</th><th>Bingos</th><th>Correct</th><th>In a row</th>${remove ? "<th></th>" : ""}</tr></thead><tbody>
+// For latecomers. A player isn't sent the code, but joined with it.
+function invitePage() {
+  const code = state.code ?? gameCode;
+  const url = state.url ?? location.origin;
+  return `<div class="invite"><div class="row"><h2>Spieler einladen</h2><button class="small" data-do="back">Zurück</button></div>
+    <p>Spielcode</p><p class="joincode">${esc(code)}</p>${qr(`${url}/#code=${code}`)}<p class="url">${esc(url)}</p></div>`;
+}
+function playersPage() {
+  const others = ranking.map((p) => p.name).filter((n) => n !== state.me?.name).sort((a, b) => a.localeCompare(b));
+  picked.forEach((n) => { if (!others.includes(n)) picked.delete(n); });
+  const rows = others.map((n) => `<li><label><input type="checkbox" value="${esc(n)}" ${picked.has(n) ? "checked" : ""}><span>${esc(n)}</span></label>
+    <button class="small leave" data-do="kick" data-name="${esc(n)}" aria-label="${esc(n)} entfernen">Entfernen</button></li>`).join("");
+  return `<div class="tall"><div class="row"><h2>Spieler entfernen</h2><button class="small" data-do="back">Zurück</button></div>
+    <div class="scroll">${rows ? `<ul class="pick">${rows}</ul>` : `<p class="quiet">Es gibt niemanden zu entfernen.</p>`}</div>
+    <div class="actions"><button class="main" data-do="kickPicked" ${picked.size ? "" : "disabled"}>Ausgewählte entfernen${picked.size ? ` (${picked.size})` : ""}</button></div></div>`;
+}
+function drawSheet(html) {
+  const next = document.createElement("template");
+  next.innerHTML = html;
+  patch(sheet, next.content); // keeps the place in a long list
+  // A row can move up into another's place, and the ticks have to follow the names.
+  sheet.querySelectorAll("input[type=checkbox]").forEach((box) => { box.checked = picked.has(box.value); });
+  if (!sheet.open) sheet.showModal();
+}
+sheet.addEventListener("change", (e) => {
+  if (e.target.type !== "checkbox") return;
+  if (e.target.checked) picked.add(e.target.value);
+  else picked.delete(e.target.value);
+  showMenu();
+});
+// Long lists go in parts, because the server takes only short messages.
+const removePlayers = (names) => { for (let i = 0; i < names.length; i += 40) send("kick", { names: names.slice(i, i + 40) }); };
+const MENU_BUTTON = `<header class="top"><button class="menu" data-do="menu" aria-label="Menü" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button></header>`;
+const rankTable = (ranking) => `<table><thead><tr><th></th><th>Spieler</th><th>Bingos</th><th>Richtig</th><th>Serie</th></tr></thead><tbody>
   ${ranking.map((p) => {
     const mine = p.name === state.me?.name;
-    return `<tr class="${mine ? "mine" : ""}"><td>${p.place}</td><td>${esc(p.name)}</td><td>${p.lines}</td><td>${p.hits}</td><td>${p.best}</td>${remove ? `<td>${mine ? "" : `<button class="small" data-do="kick" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">✕</button>`}</td>` : ""}</tr>`;
+    return `<tr class="${mine ? "mine" : ""}"><td>${p.place}</td><td>${esc(p.name)}</td><td>${p.lines}</td><td>${p.hits}</td><td>${p.best}</td></tr>`;
   }).join("")}</tbody></table>`;
 
 // ---------- questions before something is lost ----------
@@ -208,8 +239,8 @@ function board() {
     const on = me.marks.includes(i);
     const free = me.canMark && !on && c === round.color;
     const cls = ["pad", c, on && "on", inLine.has(i) && "line", free && "free"].filter(Boolean).join(" ");
-    const where = `row ${Math.floor(i / 5) + 1}, column ${(i % 5) + 1}`;
-    return `<button class="${cls}" data-do="mark" data-cell="${i}" ${free ? "" : "disabled"} aria-label="${COLOR_NAMES[c]}, ${where}${on ? ", marked" : ""}">${on ? "✕" : SHAPES[c]}</button>`;
+    const where = `Reihe ${Math.floor(i / 5) + 1}, Spalte ${(i % 5) + 1}`;
+    return `<button class="${cls}" data-do="mark" data-cell="${i}" ${free ? "" : "disabled"} aria-label="${COLOR_NAMES[c]}, ${where}${on ? ", markiert" : ""}">${on ? "✕" : SHAPES[c]}</button>`;
   }).join("");
   return `<div class="board ${me.canMark ? "picking" : ""}">${pads}</div>`;
 }
@@ -225,50 +256,50 @@ function songPanel() {
 
 function bingoPanel() {
   if (!state.bingos.length) return "";
-  return `<div class="panel bingo" role="status"><h2>Bingo!</h2><ul>${state.bingos.map((b) => `<li><strong>${esc(b.name)}</strong>${b.total > 1 ? `, now ${b.total} bingos` : ""}</li>`).join("")}</ul></div>`;
+  return `<div class="panel bingo" role="status"><h2>Bingo!</h2><ul>${state.bingos.map((b) => `<li><strong>${esc(b.name)}</strong>${b.total > 1 ? `, jetzt ${b.total} Bingos` : ""}</li>`).join("")}</ul></div>`;
 }
 
 function answerForm() {
   const { me, round } = state;
   const cat = CATEGORIES[round.category];
   if (me.answer !== null && !changing) {
-    return `<div class="panel"><p>Your answer</p><h2>${esc(me.answer)}${cat.input === "decade" ? "s" : ""}</h2><button data-do="change">Change answer</button></div>`;
+    return `<div class="panel"><p>Deine Antwort</p><h2>${esc(me.answer)}${cat.input === "decade" ? "er" : ""}</h2><button data-do="change">Antwort ändern</button></div>`;
   }
   let input;
   if (cat.input === "choice") {
     return `<div class="panel"><h2>${cat.ask}</h2><div class="pair">${cat.options.map((o) => `<button class="main" data-do="choose" data-value="${o}">${o}</button>`).join("")}</div></div>`;
   }
   if (cat.input === "decade") {
-    input = `<label>Decade<select id="answer" name="answer" required><option value="">Choose a decade</option>${decades().map((d) => `<option value="${d}" ${String(drafts.answer) === String(d) ? "selected" : ""}>${d}s</option>`).join("")}</select></label>`;
+    input = `<label>Jahrzehnt<select id="answer" name="answer" required><option value="">Jahrzehnt wählen</option>${decades().map((d) => `<option value="${d}" ${String(drafts.answer) === String(d) ? "selected" : ""}>${d}er</option>`).join("")}</select></label>`;
   } else if (cat.input === "year") {
-    input = field("answer", `Year, ${FIRST_YEAR} to ${new Date().getFullYear()}`, `inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required title="Four digits, for example 1985"`);
-  } else input = field("answer", "Your answer", `maxlength="120" required`);
-  return `<form class="panel" data-do="answer"><h2>${cat.ask}</h2>${input}<button class="main">Send answer</button></form>`;
+    input = field("answer", `Jahr, ${FIRST_YEAR} bis ${new Date().getFullYear()}`, `inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required title="Vier Ziffern, zum Beispiel 1985"`);
+  } else input = field("answer", "Deine Antwort", `maxlength="120" required`);
+  return `<form class="panel" data-do="answer"><h2>${cat.ask}</h2>${input}<button class="main">Antwort senden</button></form>`;
 }
 
 function resultPanel() {
   const { me, round } = state;
-  if (me.answer === null) return `<div class="panel"><h2>No answer this time</h2></div>`;
-  const said = `<p>You answered: <strong>${esc(me.answer)}${CATEGORIES[round.category].input === "decade" ? "s" : ""}</strong></p>`;
+  if (me.answer === null) return `<div class="panel"><h2>Diesmal keine Antwort</h2></div>`;
+  const said = `<p>Deine Antwort: <strong>${esc(me.answer)}${CATEGORIES[round.category].input === "decade" ? "er" : ""}</strong></p>`;
   if (me.correct === null) {
-    return `<div class="panel"><h2>Were you right?</h2>${said}<div class="pair"><button class="main" data-do="judge" data-value="yes">Yes, correct</button><button data-do="judge" data-value="no">No</button></div></div>`;
+    return `<div class="panel"><h2>Lagst du richtig?</h2>${said}<div class="pair"><button class="main" data-do="judge" data-value="yes">Ja, richtig</button><button data-do="judge" data-value="no">Nein</button></div></div>`;
   }
-  if (!me.correct) return `<div class="panel bad"><h2>Not this time</h2>${said}</div>`;
-  const next = me.canMark ? `Now mark a ${COLOR_NAMES[round.color].toLowerCase()} field on your board.`
-    : me.marked ? "Your field is marked." : "All your fields in this color are already marked.";
-  return `<div class="panel good" role="status"><h2>Correct!</h2>${said}<p>${next}</p></div>`;
+  if (!me.correct) return `<div class="panel bad"><h2>Diesmal nicht</h2>${said}</div>`;
+  const next = me.canMark ? `Markiere jetzt ein Feld in ${COLOR_NAMES[round.color]}.`
+    : me.marked ? "Dein Feld ist markiert." : "Alle deine Felder in dieser Farbe sind schon markiert.";
+  return `<div class="panel good" role="status"><h2>Richtig!</h2>${said}<p>${next}</p></div>`;
 }
 
 // Players who haven't judged their answer or marked their field yet. The master may go on anyway.
 function waitingPanel() {
   const list = state.waitingFor;
-  if (!list.length) return `<div class="panel"><h2>Everyone is done</h2><button class="main" data-do="finish">Finish turn</button></div>`;
+  if (!list.length) return `<div class="panel"><h2>Alle sind fertig</h2><button class="main" data-do="finish">Runde abschließen</button></div>`;
   const here = list.filter((p) => !p.away);
   const names = [...here, ...list.filter((p) => p.away)];
-  return `<div class="panel ${here.length ? "wait" : ""}"><h2>${here.length ? `Wait: ${plural(here.length, "player")} still choosing` : "Everyone connected is done"}</h2>
-    <ul class="names">${names.slice(0, 12).map((p) => `<li>${esc(p.name)}${p.away ? " (not connected)" : ""}</li>`).join("")}${names.length > 12 ? `<li>and ${names.length - 12} more</li>` : ""}</ul>
-    ${here.length ? "<p>If you finish now, they can't mark a field for this turn.</p>" : ""}
-    <button class="${here.length ? "" : "main"}" data-do="finish">${here.length ? "Finish turn anyway" : "Finish turn"}</button></div>`;
+  return `<div class="panel ${here.length ? "wait" : ""}"><h2>${here.length ? `Warte: ${here.length} Spieler noch nicht fertig` : "Alle Verbundenen sind fertig"}</h2>
+    <ul class="names">${names.slice(0, 12).map((p) => `<li>${esc(p.name)}${p.away ? " (nicht verbunden)" : ""}</li>`).join("")}${names.length > 12 ? `<li>und ${names.length - 12} weitere</li>` : ""}</ul>
+    ${here.length ? "<p>Wenn du jetzt abschließt, können sie in dieser Runde kein Feld mehr markieren.</p>" : ""}
+    <button class="${here.length ? "" : "main"}" data-do="finish">${here.length ? "Trotzdem abschließen" : "Runde abschließen"}</button></div>`;
 }
 
 function finalPanel() {
@@ -276,12 +307,12 @@ function finalPanel() {
   const top = (key) => {
     const best = Math.max(0, ...state.ranking.map((p) => p[key]));
     const who = state.ranking.filter((p) => p[key] === best).map((p) => esc(p.name));
-    return best ? `${who.slice(0, 3).join(", ")}${who.length > 3 ? ` and ${who.length - 3} more` : ""}: ${best}` : "nobody";
+    return best ? `${who.slice(0, 3).join(", ")}${who.length > 3 ? ` und ${who.length - 3} weitere` : ""}: ${best}` : "niemand";
   };
   return `
-    ${mine ? `<div class="panel"><h2>You finished in place ${mine.place} of ${state.ranking.length}</h2>
-      <p>${plural(mine.lines, "bingo")}, ${plural(mine.hits, "correct guess", "correct guesses")}${mine.best > 1 ? ` (${mine.best} in a row)` : ""}, ${plural(mine.marks, "field")} marked</p></div>` : ""}
-    <div class="panel"><p>Most correct guesses: <strong>${top("hits")}</strong></p><p>Longest streak: <strong>${top("best")}</strong></p></div>
+    ${mine ? `<div class="panel"><h2>Du bist auf Platz ${mine.place} von ${state.ranking.length}</h2>
+      <p>${plural(mine.lines, "Bingo", "Bingos")}, ${plural(mine.hits, "richtige Antwort", "richtige Antworten")}${mine.best > 1 ? ` (${mine.best} in Folge)` : ""}, ${plural(mine.marks, "Feld", "Felder")} markiert</p></div>` : ""}
+    <div class="panel"><p>Meiste richtige Antworten: <strong>${top("hits")}</strong></p><p>Längste Serie: <strong>${top("best")}</strong></p></div>
     <div class="panel">${rankTable(state.ranking)}</div>`;
 }
 
@@ -331,79 +362,79 @@ function entry() {
 }
 function entryScreen() {
   if (role === "host" && cloud) {
-    return `<h1>Beatgrid</h1><div class="panel"><h2>Host a game</h2><p>You need Hitster cards and the Hitster app to play the songs. Your guests only need their phones.</p>
-      <button class="main" data-do="create">Start a game</button></div><a class="button" href="/">Join a game instead</a>`;
+    return `<h1>Beatgrid</h1><div class="panel"><h2>Spiel leiten</h2><p>Zum Abspielen brauchst du Hitster-Karten und die Hitster-App. Deine Gäste brauchen nur ihr Handy.</p>
+      <button class="main" data-do="create">Neues Spiel erstellen</button></div><a class="button" href="/">Lieber einem Spiel beitreten</a>`;
   }
   if (role === "host") {
-    return `<h1>Beatgrid</h1><div class="panel"><h2>Open the master link</h2><p>Scan the code shown in the laptop's terminal window to run the game from this phone.</p></div>`;
+    return `<h1>Beatgrid</h1><div class="panel"><h2>Link für die Spielleitung öffnen</h2><p>Scanne den Code im Terminalfenster des Laptops, um das Spiel von diesem Handy aus zu leiten.</p></div>`;
   }
   if (role === "screen") {
-    return `<h1>Beatgrid</h1><div class="panel"><h2>Open the big screen link</h2><p>Use the full link from the master's screen. It includes the game code.</p></div>`;
+    return `<h1>Beatgrid</h1><div class="panel"><h2>Link für den großen Bildschirm öffnen</h2><p>Nimm den vollständigen Link vom Bildschirm der Spielleitung. Er enthält den Spielcode.</p></div>`;
   }
   return `<h1>Beatgrid</h1><form class="panel" data-do="join">
-      ${field("code", "Game code", `class="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required title="The six-digit code"`)}
-      ${field("name", "Your name", `maxlength="20" required`)}
-      <button class="main">Join game</button></form>${cloud ? `<a class="button" href="/host">Host a game</a>` : ""}`;
+      ${field("code", "Spielcode", `class="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required title="Der sechsstellige Code"`)}
+      ${field("name", "Dein Name", `maxlength="20" required`)}
+      <button class="main">Beitreten</button></form>${cloud ? `<a class="button" href="/host">Spiel erstellen</a>` : ""}`;
 }
 
 function playerScreen() {
   const { phase, me } = state;
-  if (phase === "lobby") return `<h1>You're in, ${esc(me.name)}</h1><p>The game starts soon. This is your board.</p>${board()}${legend()}`;
-  if (phase === "open") return `<h1>Next song is playing. Listen and take a guess.</h1>${tag()}${answerForm()}${board()}`;
-  if (phase === "locked") return `<h1>Answers are closed</h1>${tag()}<p>The solution is coming up.</p>${me.answer !== null ? `<p>You answered: <strong>${esc(me.answer)}</strong></p>` : ""}${board()}`;
+  if (phase === "lobby") return `<h1>Du bist dabei, ${esc(me.name)}</h1><p>Gleich geht's los. Das ist dein Board.</p>${board()}${legend()}`;
+  if (phase === "open") return `<h1>Der nächste Song läuft. Hör zu und rate mit.</h1>${tag()}${answerForm()}${board()}`;
+  if (phase === "locked") return `<h1>Keine Antworten mehr</h1>${tag()}<p>Gleich kommt die Auflösung.</p>${me.answer !== null ? `<p>Deine Antwort: <strong>${esc(me.answer)}</strong></p>` : ""}${board()}`;
   if (phase === "reveal") return `${tag()}${songPanel()}${resultPanel()}${board()}`;
-  if (phase === "ended") return `<h1>Final results</h1>${finalPanel()}${board()}`;
-  return `<h1>${state.turn ? `Turn ${state.turn} is over` : "Get ready"}</h1>${bingoPanel()}<p>Waiting for the next song.</p>${board()}
-    <p class="quiet">${plural(me.hits, "correct guess", "correct guesses")}${me.streak > 1 ? `, ${me.streak} in a row` : ""}</p>${legend()}`;
+  if (phase === "ended") return `<h1>Endergebnis</h1>${finalPanel()}${board()}`;
+  return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Macht euch bereit"}</h1>${bingoPanel()}<p>Warte auf den nächsten Song.</p>${board()}
+    <p class="quiet">${plural(me.hits, "richtige Antwort", "richtige Antworten")}${me.streak > 1 ? `, ${me.streak} in Folge` : ""}</p>${legend()}`;
 }
 
 function hostScreen() {
   const { phase, me } = state;
-  const music = state.deck ? `<a class="button" href="${esc(deckUrl("controls"))}">Music controls</a>` : "";
+  const music = state.deck ? `<a class="button" href="${esc(deckUrl("controls"))}">Musiksteuerung</a>` : "";
   if (phase === "lobby") {
-    if (!me) return `<h1>Host a game</h1><form class="panel" data-do="name">${field("name", "Your name", `maxlength="20" required`)}<button class="main">Continue</button></form>`;
-    return `<h1>Invite players</h1>
-      <div class="panel"><p>Game code</p><p class="joincode">${state.code}</p>${qr(joinUrl())}<p class="url">${esc(state.url)}</p></div>
-      <div class="panel"><h2>Categories</h2>${COLORS.map((c) => `<div class="catrow ${c}"><span>${SHAPES[c]}</span><select data-do="category" data-color="${c}" aria-label="${COLOR_NAMES[c]}">
+    if (!me) return `<h1>Spiel leiten</h1><form class="panel" data-do="name">${field("name", "Dein Name", `maxlength="20" required`)}<button class="main">Weiter</button></form>`;
+    return `<h1>Spieler einladen</h1>
+      <div class="panel"><p>Spielcode</p><p class="joincode">${state.code}</p>${qr(joinUrl())}<p class="url">${esc(state.url)}</p></div>
+      <div class="panel"><h2>Kategorien</h2>${COLORS.map((c) => `<div class="catrow ${c}"><span>${SHAPES[c]}</span><select data-do="category" data-color="${c}" aria-label="${COLOR_NAMES[c]}">
         ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${state.categories[c] === k ? "selected" : ""}>${v.label}</option>`).join("")}</select></div>`).join("")}</div>
-      <div class="panel"><h2>${plural(state.players, "player")}</h2><ul class="names">${state.names.map((n) => (n === me.name ? `<li>${esc(n)}</li>` : `<li><button data-do="kick" data-name="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)} ✕</button></li>`)).join("")}</ul>
-        <label>Inactive players drop out after<select data-do="idle">${IDLE_MINUTES.map((n) => `<option value="${n}" ${n === state.idleMinutes ? "selected" : ""}>${n} minutes</option>`).join("")}</select></label>
-        <p class="quiet">Inactive means Beatgrid is closed or the phone is locked. Long breaks don't count.</p></div>
-      <button class="main" data-do="begin">Start game</button>
-      <p class="quiet url">Big screen: ${esc(state.url)}/screen#code=${state.code}</p>`;
+      <div class="panel"><h2>${state.players} Spieler</h2><ul class="names">${state.names.map((n) => (n === me.name ? `<li>${esc(n)}</li>` : `<li><button data-do="kick" data-name="${esc(n)}" aria-label="${esc(n)} entfernen">${esc(n)} ✕</button></li>`)).join("")}</ul>
+        <label>Inaktive Spieler scheiden aus nach<select data-do="idle">${IDLE_MINUTES.map((n) => `<option value="${n}" ${n === state.idleMinutes ? "selected" : ""}>${n} Minuten</option>`).join("")}</select></label>
+        <p class="quiet">Inaktiv heißt: Beatgrid ist geschlossen oder das Handy gesperrt. Lange Pausen zählen nicht.</p></div>
+      <button class="main" data-do="begin">Spiel starten</button>
+      <p class="quiet url">Großer Bildschirm: ${esc(state.url)}/screen#code=${state.code}</p>`;
   }
-  if (phase === "idle") return `<h1>${state.turn ? `Turn ${state.turn} is over` : "First song"}</h1>${bingoPanel()}
-      <div class="panel"><h2>Next category</h2><div class="picker">${COLORS.map((c) => `<button class="${c}" data-do="color" data-color="${c}" aria-pressed="${c === color}">${SHAPES[c]} ${CATEGORIES[state.categories[c]].label}</button>`).join("")}</div>
-        <button data-do="random">Pick at random</button>
-        <label>Time to answer<select data-do="seconds">${[0, 20, 30, 45, 60, 90].map((s) => `<option value="${s}" ${String(s) === seconds ? "selected" : ""}>${s ? `${s} seconds` : "No limit"}</option>`).join("")}</select></label>
-        ${state.deck ? `<button class="main" data-do="scan" ${color ? "" : "disabled"}>Scan a card</button>
-        <button data-do="noscan" ${color ? "" : "disabled"}>Start without scanning</button>`
-    : `<p>Start the turn here, then scan a card with the Hitster app to play the song.</p>
-        <button class="main" data-do="noscan" ${color ? "" : "disabled"}>Start turn</button>`}</div>
-      <p class="quiet">Code ${state.code}, ${state.online} of ${state.players} connected</p>
-      ${board()}${music}`;
-  if (phase === "open") return `<h1>Song is playing</h1>${tag()}
-      <div class="panel"><h2>${state.answered} of ${state.players} answered</h2><button class="main" data-do="lock">Close answers</button>${music}</div>${answerForm()}${board()}`;
-  if (phase === "locked") return `<h1>Check the card</h1>${tag()}<form class="panel" data-do="reveal">
-      <p>${state.round.song ? "Correct anything that differs from the printed card." : state.deck ? "This card isn't in the list. Enter what the card says." : "Enter what the card says. Everyone sees it after the reveal."}</p>
-      ${field("title", "Song title", needed("title"))}${field("artist", "Artist", needed("artist"))}
-      ${field("year", "Year", `inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${CATEGORIES[state.round.category].check === "year" ? "required" : ""}`)}
-      <button class="main">Reveal to everyone</button></form>`;
+  if (phase === "idle") return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Erster Song"}</h1>${bingoPanel()}
+      <div class="panel"><h2>Nächste Kategorie</h2><div class="picker">${COLORS.map((c) => `<button class="${c}" data-do="color" data-color="${c}" aria-pressed="${c === color}">${SHAPES[c]} ${CATEGORIES[state.categories[c]].label}</button>`).join("")}</div>
+        <button data-do="random">Zufällig wählen</button>
+        <label>Zeit zum Antworten<select data-do="seconds">${[0, 20, 30, 45, 60, 90].map((s) => `<option value="${s}" ${String(s) === seconds ? "selected" : ""}>${s ? `${s} Sekunden` : "Ohne Limit"}</option>`).join("")}</select></label>
+        ${state.deck ? `<button class="main" data-do="scan" ${color ? "" : "disabled"}>Karte scannen</button>
+        <button data-do="noscan" ${color ? "" : "disabled"}>Ohne Scannen starten</button>`
+    : `<p>Starte hier die Runde und scanne dann eine Karte mit der Hitster-App, um den Song abzuspielen.</p>
+        <button class="main" data-do="noscan" ${color ? "" : "disabled"}>Runde starten</button>`}</div>
+      <p class="quiet">Code ${state.code}, ${state.online} von ${state.players} verbunden</p>
+      ${music}`;
+  if (phase === "open") return `<h1>Der Song läuft</h1>${tag()}
+      <div class="panel"><h2>${state.answered} von ${state.players} haben geantwortet</h2><button class="main" data-do="lock">Antworten schließen</button>${music}</div>${answerForm()}${board()}`;
+  if (phase === "locked") return `<h1>Prüf die Karte</h1>${tag()}<form class="panel" data-do="reveal">
+      <p>${state.round.song ? "Korrigiere, was von der gedruckten Karte abweicht." : state.deck ? "Diese Karte ist nicht in der Liste. Gib ein, was auf der Karte steht." : "Gib ein, was auf der Karte steht. Nach der Auflösung sehen es alle."}</p>
+      ${field("title", "Songtitel", needed("title"))}${field("artist", "Interpret", needed("artist"))}
+      ${field("year", "Jahr", `inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${CATEGORIES[state.round.category].check === "year" ? "required" : ""}`)}
+      <button class="main">Für alle auflösen</button></form>`;
   if (phase === "reveal") return `${tag()}${songPanel()}
       ${waitingPanel()}${resultPanel()}${board()}`;
-  return `<h1>Final results</h1>${finalPanel()}<button class="main" data-do="reset">New game</button>`;
+  return `<h1>Endergebnis</h1>${finalPanel()}<button class="main" data-do="reset">Neues Spiel</button>`;
 }
 
 function tvScreen() {
   const { phase } = state;
-  if (phase === "ended") return `<h1>Final results</h1>${finalPanel()}`;
-  const invite = `<div>${qr(joinUrl())}<p>Game code</p><p class="joincode">${state.code}</p><p class="url">${esc(state.url)}</p></div>`;
+  if (phase === "ended") return `<h1>Endergebnis</h1>${finalPanel()}`;
+  const invite = `<div>${qr(joinUrl())}<p>Spielcode</p><p class="joincode">${state.code}</p><p class="url">${esc(state.url)}</p></div>`;
   let left;
-  if (phase === "lobby") left = `<h1>Join the game</h1><p>${cloud ? "Scan the code to join." : "Connect to this Wi-Fi, then scan the code."}</p><h2>${plural(state.players, "player")}</h2><ul class="names">${state.names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
-  else if (phase === "open") left = `<h1>Listen and take a guess</h1>${tag()}<h2>${state.answered} of ${state.players} answered</h2>`;
-  else if (phase === "locked") left = `<h1>Answers are closed</h1>${tag()}`;
-  else if (phase === "reveal") left = `${tag()}${songPanel()}<h2>${state.correct} correct</h2>`;
-  else left = `<h1>${state.bingos.length ? "We have a bingo" : "Next song coming up"}</h1>${bingoPanel()}${songPanel()}`;
+  if (phase === "lobby") left = `<h1>Spiel mit</h1><p>${cloud ? "Scanne den Code, um mitzuspielen." : "Verbinde dich mit diesem WLAN und scanne den Code."}</p><h2>${state.players} Spieler</h2><ul class="names">${state.names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
+  else if (phase === "open") left = `<h1>Hör zu und rate mit</h1>${tag()}<h2>${state.answered} von ${state.players} haben geantwortet</h2>`;
+  else if (phase === "locked") left = `<h1>Keine Antworten mehr</h1>${tag()}`;
+  else if (phase === "reveal") left = `${tag()}${songPanel()}<h2>${state.correct} richtig</h2>`;
+  else left = `<h1>${state.bingos.length ? "Wir haben ein Bingo" : "Gleich kommt der nächste Song"}</h1>${bingoPanel()}${songPanel()}`;
   return `<div class="split"><div>${left}</div>${invite}</div>`;
 }
 
@@ -431,7 +462,7 @@ const clicks = {
   create: async () => {
     const res = await fetch("/api/games", { method: "POST" }).catch(() => null);
     const made = await res?.json().catch(() => null);
-    if (!res?.ok) return toast(made?.message ?? "That didn't work. Check your connection and try again.");
+    if (!res?.ok) return toast(made?.message ?? "Das hat nicht geklappt. Prüf deine Verbindung und versuch es noch einmal.");
     gameCode = made.code;
     store.set("hostCode", made.code);
     store.set("hostKey", made.hostKey);
@@ -439,20 +470,32 @@ const clicks = {
   },
   noscan: () => send("start", { color, seconds: Number(seconds) }),
   begin: () => send("begin"),
-  menu: () => showMenu(),
-  leaderboard: () => send("ranking"),
-  closeSheet: () => sheet.close(),
-  kick: ({ name }) => ask(`Remove ${name}?`, "Their board is deleted.", "Remove", () => send("kick", { name })),
+  menu: () => {
+    ranking = [];
+    menuPage = "menu";
+    picked.clear();
+    showMenu();
+    if (isRunning()) send("ranking");
+  },
+  players: () => { menuPage = "players"; showMenu(); send("ranking"); },
+  invite: () => { menuPage = "invite"; showMenu(); },
+  back: () => { menuPage = "menu"; picked.clear(); showMenu(); if (isRunning()) send("ranking"); },
+  kick: ({ name }) => ask(`${name} entfernen?`, "Das Board wird gelöscht.", "Entfernen", () => removePlayers([name])),
+  kickPicked: () => {
+    const names = [...picked];
+    if (names.length === 1) return clicks.kick({ name: names[0] });
+    ask(`${names.length} Spieler entfernen?`, "Ihre Boards werden gelöscht.", "Alle entfernen", () => removePlayers(names));
+  },
   leave: () => {
     sheet.close();
-    if (role === "host") ask("Close this game?", "It ends for everyone and can't be reopened.", "Close game", () => send("close"));
+    if (role === "host") ask("Spiel schließen?", "Es endet für alle und lässt sich nicht wieder öffnen.", "Schließen", () => send("close"));
     else if (state.phase === "ended") send("leave");
-    else ask("Leave the game?", "Your board is deleted.", "Leave", () => send("leave"));
+    else ask("Spiel verlassen?", "Dein Board wird gelöscht.", "Verlassen", () => send("leave"));
   },
   lock: () => send("lock"),
   finish: () => send("finish"),
-  end: () => { sheet.close(); ask("End the game?", "Everyone sees the final results.", "End game", () => send("end")); },
-  reset: () => { sheet.close(); ask("Start a new game?", "The current game is deleted and everyone needs to join again.", "Start over", () => send("reset")); },
+  end: () => { sheet.close(); ask("Spiel beenden?", "Alle sehen das Endergebnis.", "Beenden", () => send("end")); },
+  reset: () => { sheet.close(); ask("Neu anfangen?", "Das aktuelle Spiel wird gelöscht und alle müssen neu beitreten.", "Neu anfangen", () => send("reset")); },
 };
 const submits = {
   join: (v) => {

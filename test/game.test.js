@@ -39,8 +39,8 @@ test("year tolerances, decades and before 2000", () => {
   assert.ok(ok("year3", "1988") && !ok("year3", "1989"));
   assert.ok(ok("year4", "1989") && !ok("year4", "1980"));
   assert.ok(ok("decade", "1980") && !ok("decade", "1990"));
-  assert.ok(ok("before2000", "Before 2000") && !ok("before2000", "2000 or later"));
-  assert.ok(CATEGORIES.before2000.test("2000 or later", 2000));
+  assert.ok(ok("before2000", "Vor 2000") && !ok("before2000", "2000 oder später"));
+  assert.ok(CATEGORIES.before2000.test("2000 oder später", 2000));
 });
 
 test("invalid years and decades are refused", () => {
@@ -114,14 +114,14 @@ test("an unknown card needs a year only when the year decides", () => {
 test("names are unique, seats limited to 150, categories distinct", () => {
   const game = g.newGame();
   for (let i = 0; i < 149; i++) g.join(game, "p" + i);
-  assert.throws(() => g.join(game, "extra"), /full/);
+  assert.throws(() => g.join(game, "extra"), /voll/);
   g.join(game, "Host", true);
   assert.equal(Object.keys(game.players).length, 150);
   assert.throws(() => g.setCategories(game, { blue: "artist", green: "artist", yellow: "year", red: "decade" }), g.GameError);
   assert.throws(() => g.setCategories(game, { blue: "toString", green: "artist", yellow: "year", red: "decade" }), g.GameError);
   const other = g.newGame();
   g.join(other, "Ann");
-  assert.throws(() => g.join(other, " ann "), /taken/);
+  assert.throws(() => g.join(other, " ann "), /vergeben/);
 });
 
 test("the master sees who is still choosing and may finish anyway", () => {

@@ -1,7 +1,8 @@
 {
   "name": "Beatgrid",
   "short_name": "Beatgrid",
-  "description": "Music bingo for your party",
+  "description": "Musik-Bingo für deine Party",
+  "lang": "de",
   "id": "/",
   "start_url": "/",
   "scope": "/",

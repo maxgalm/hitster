@@ -72,7 +72,7 @@ export class Room {
     } catch (error) {
       if (error instanceof rules.GameError) return this.send(client, { t: "error", message: error.message });
       if (!(error instanceof SyntaxError)) console.error(error);
-      this.send(client, { t: "error", message: "That didn't work. Try again." });
+      this.send(client, { t: "error", message: "Das hat nicht geklappt. Versuch es noch einmal." });
     }
   }
 
@@ -116,12 +116,12 @@ export class Room {
     for (const [id, due] of this.absences()) {
       if (due > Date.now()) continue;
       names.push(this.game.players[id].name);
-      this.drop(id, `You were away for ${this.game.idleMinutes} minutes, so you are out of the game.`);
+      this.drop(id, `Du warst ${this.game.idleMinutes} Minuten weg und bist deshalb ausgeschieden.`);
     }
     if (!names.length) return;
     this.changed();
-    const who = names.length > 3 ? `${names.length} players` : names.join(", ");
-    this.clients.forEach((c) => { if (c.role === "host") this.send(c, { t: "notice", message: `Out after ${this.game.idleMinutes} minutes away: ${who}` }); });
+    const who = names.length > 3 ? `${names.length} Spieler` : names.join(", ");
+    this.clients.forEach((c) => { if (c.role === "host") this.send(c, { t: "notice", message: `Nach ${this.game.idleMinutes} Minuten Abwesenheit ausgeschieden: ${who}` }); });
     this.sendCounts();
   }
 
@@ -168,10 +168,10 @@ export class Room {
     const now = Date.now();
     const miss = this.misses.get(client.ip);
     const count = miss && now - miss.since < 60_000 ? miss.count : 0;
-    if (count >= 10) throw new rules.GameError("Too many wrong codes. Wait a minute and try again.");
+    if (count >= 10) throw new rules.GameError("Zu viele falsche Codes. Warte eine Minute und versuch es dann noch einmal.");
     if (sameText(code ?? "", this.game.code)) return;
     this.misses.set(client.ip, { count: count + 1, since: count ? miss.since : now });
-    throw new rules.GameError("That code doesn't match. Check the master's screen.");
+    throw new rules.GameError("Der Code stimmt nicht. Schau auf den Bildschirm der Spielleitung.");
   }
 }
 
@@ -186,7 +186,7 @@ const enter = {
   },
   // The player id doubles as the secret for coming back after a lost connection.
   resume(room, client, m) {
-    if (!Object.hasOwn(room.game.players, m.id ?? "") || m.id === room.game.hostId) return room.send(client, { t: "gone", message: "You are no longer in this game." });
+    if (!Object.hasOwn(room.game.players, m.id ?? "") || m.id === room.game.hostId) return room.send(client, { t: "gone", message: "Du bist nicht mehr in diesem Spiel." });
     room.game.players[m.id].seenAt = Date.now();
     Object.assign(client, { role: "player", playerId: m.id });
     room.sendCounts();
@@ -209,19 +209,20 @@ const playerActions = {
 
 const hostActions = {
   name: (room, m) => {
-    if (room.game.hostId) throw new rules.GameError("You already joined.");
+    if (room.game.hostId) throw new rules.GameError("Du bist schon dabei.");
     const id = rules.join(room.game, m.name, true).id;
     room.clients.forEach((c) => { if (c.role === "host") { c.playerId = id; room.remember(c); } });
   },
   categories: (room, m) => rules.setCategories(room.game, m.categories),
   idle: (room, m) => rules.setIdleMinutes(room.game, m.minutes),
-  // By name, because a player's id is the secret for coming back.
+  // By name, because a player's id is the secret for coming back. Someone who just left is skipped.
   kick: (room, m) => {
-    const player = Object.values(room.game.players).find((p) => p.name === m.name);
-    if (!player || player.id === room.game.hostId || room.game.phase === "ended") throw new rules.GameError("This player can't be removed.");
-    room.drop(player.id, "The master removed you from this game.");
+    const names = new Set(Array.isArray(m.names) ? m.names : []);
+    const found = Object.values(room.game.players).filter((p) => names.has(p.name) && p.id !== room.game.hostId);
+    if (!found.length || room.game.phase === "ended") throw new rules.GameError("Dieser Spieler kann nicht entfernt werden.");
+    found.forEach((p) => room.drop(p.id, "Die Spielleitung hat dich aus dem Spiel entfernt."));
   },
-  close: (room) => room.close?.("This game was closed by the master."),
+  close: (room) => room.close?.("Die Spielleitung hat das Spiel geschlossen."),
   begin: (room) => rules.begin(room.game),
   start: (room, m) => rules.startRound(room.game, { color: m.color, card: room.findCard(m.card), seconds: m.seconds }),
   lock: (room) => rules.lock(room.game),

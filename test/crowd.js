@@ -58,7 +58,7 @@ const run = async () => {
   await until(() => crowd.every((c) => c.state?.me), "all joined");
   console.log("149 joined in", Math.round(performance.now() - t), "ms");
   const extra = await open({ t: "join", code: game.code, name: "Too many" });
-  await until(() => extra.errors.some((e) => /full/.test(e)), "151st refused");
+  await until(() => extra.errors.some((e) => /voll/.test(e)), "151st refused");
   send(crowd[0], "begin");
   send(host, "begin");
   await until(() => crowd.every((c) => c.state.phase === "idle"), "begin");

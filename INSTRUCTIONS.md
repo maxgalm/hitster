@@ -77,10 +77,10 @@ account by name and email under **User Management** in the Spotify dashboard. Pl
    On Windows or Linux, use `npm run new` and turn off sleep mode. Allow incoming connections if you are asked.
 3. **Master:** scan the QR code in the terminal and enter your name.
    Keep this code private, because anyone who has it can control the game.
-4. **Players:** scan the *second* QR code, shown on the master's phone under "Invite players".
+4. **Players:** scan the *second* QR code, shown on the master's phone under "Spieler einladen".
    Or open the address below it and type the six-digit game code.
 5. **Big screen (optional):** open the `BIG SCREEN` link from the terminal in a browser connected to the TV.
-6. **Master:** choose a category for each color, then tap **Start game**. The categories are then fixed.
+6. **Master:** choose a category for each color, then tap **Spiel starten**. The categories are then fixed.
    Here you also choose when inactive players drop out (see below).
    Latecomers can still join with the same code.
 
@@ -88,35 +88,37 @@ account by name and email under **User Management** in the Spotify dashboard. Pl
 
 | Category | Correct when | Checked by |
 | --- | --- | --- |
-| Artist | You named the performer | the player |
-| Song title | You named the song | the player |
-| Solo or group | You chose the right one; duets count as groups | the player |
-| Decade | The decade matches | the game |
-| Exact year | The year matches | the game |
-| Year ± 2, ± 3, ± 4 | You are within that many years | the game |
-| Before 2000? | You chose the right side of 2000 | the game |
+| Interpret | You named the performer | the player |
+| Songtitel | You named the song | the player |
+| Solo oder Gruppe | You chose the right one; duets count as groups | the player |
+| Jahrzehnt | The decade matches | the game |
+| Genaues Jahr | The year matches | the game |
+| Jahr ± 2, ± 3, ± 4 | You are within that many years | the game |
+| Vor 2000? | You chose the right side of 2000 | the game |
 
 ## Play a turn
 
 These steps are for the master.
 
-1. Pick a category, or tap **Pick at random**. Set a time limit if you want one.
-2. Tap **Scan a card** and hold the card's QR code in front of the camera. The song starts and your phone
+1. Pick a category, or tap **Zufällig wählen**. Set a time limit if you want one.
+2. Tap **Karte scannen** and hold the card's QR code in front of the camera. The song starts and your phone
    returns to the game. The first time, connect Spotify and allow the camera.
 3. Send your own guess if you are playing along. Don't look at Spotify or the lock screen: they show the title.
-4. Tap **Close answers** when most people have answered. A time limit does this by itself.
-5. Compare the title, artist and year with the printed card, and correct them if needed. Tap **Reveal to everyone**.
-6. A yellow box names the players who are still choosing. Wait until it says **Everyone is done**, then tap **Finish turn**. You can also tap **Finish turn anyway**, but then those players lose their field for this turn. New bingos are announced to everyone.
+4. Tap **Antworten schließen** when most people have answered. A time limit does this by itself.
+5. Compare the title, artist and year with the printed card, and correct them if needed. Tap **Für alle auflösen**.
+6. A yellow box names the players who are still choosing. Wait until it says **Alle sind fertig**, then tap **Runde abschließen**. You can also tap **Trotzdem abschließen**, but then those players lose their field for this turn. New bingos are announced to everyone.
 
-**Music controls** lets you pause, resume, restart the song or choose another speaker.
+**Musiksteuerung** lets you pause, resume, restart the song or choose another speaker.
 
 ## Manage players
 
 The menu button **☰** at the top right holds everything besides the current turn.
 
-- **Leaderboard:** everyone can open it during the game from the menu. It counts finished turns.
-- **Remove a player:** before the start, tap the name in the player list. During the game, choose **Leaderboard and players** in the menu and tap ✕.
-  The board is deleted. The player could join again with the code, but gets a new board.
+- **Spieler einladen:** shows the QR code and the game code, so latecomers can join. Players have this entry too.
+- **Rangliste:** during the game, the menu shows it at the top. It counts finished turns.
+- **Spieler entfernen:** open the menu and choose **Spieler entfernen**. Tap **Entfernen** next to a name, or tick several
+  names and tap **Ausgewählte entfernen**. Before the start you can also tap a name in the player list.
+  Their boards are deleted. They could join again with the code, but get a new board.
 - **Inactive players** drop out after 5, 10 or 15 minutes; choose this before you start. Inactive means that Beatgrid is closed
   or the phone is locked. Just not answering doesn't count. Waiting for the start doesn't count either, and when you
   do nothing for more than three minutes, the clock stops until you continue. The master never drops out.
@@ -133,7 +135,7 @@ The menu button **☰** at the top right holds everything besides the current tu
 
 If your phone locks or loses the connection, open the page again in the same browser. Your board is still there, unless you were away longer than the master allows.
 
-To quit early, choose **Leave game** in the menu. Your board is deleted and you no longer appear in the results.
+To quit early, choose **Spiel verlassen** in the menu. Your board is deleted and you no longer appear in the results.
 
 With the laptop server you can put Beatgrid on an iPhone's Home Screen too (Safari: Share, then **Add to Home Screen**). Browsers offer a real install only for the cloud version, which uses HTTPS.
 
@@ -141,9 +143,9 @@ With the laptop server you can put Beatgrid on an iPhone's Home Screen too (Safa
 
 | You want to | Do this |
 | --- | --- |
-| Show the final results | Menu, then **End game**, after any turn |
-| Play again | Tap **New game** on the results page |
-| Abandon the current game | Master's menu, then **Start over with a new game** |
+| Show the final results | Menu, then **Spiel beenden**, after any turn |
+| Play again | Tap **Neues Spiel** on the results page |
+| Abandon the current game | Master's menu, then **Neu anfangen** |
 | Stop the server | Press `Ctrl+C` in the terminal. The game is saved |
 | Continue the saved game | `npm start` |
 | Start fresh and block old master links | `npm run new`. This deletes the saved game |
@@ -171,12 +173,12 @@ The final ranking counts bingos first, then correct guesses, then the longest st
 | Phones can't open the page | Use the same Wi-Fi, not mobile data. Guest networks often block devices from each other; use your own router. Check the laptop's firewall. |
 | The address in the terminal is wrong | Start with `LAN_IP=192.168.x.x npm start`, using the laptop's real address. |
 | The address stopped working | It changes with the Wi-Fi. Restart with `npm start` and use the new QR codes. |
-| "Too many wrong codes" | Wait one minute, then try again. |
+| "Zu viele falsche Codes" | Wait one minute, then try again. |
 | A player can't enter anything | Check that the answers are still open. If so, reload the page: the player keeps the name and board. |
 | Spotify shows a redirect URI error | The redirect URI in the Spotify dashboard must match the scanner page exactly, including the final `/`. |
-| Spotify doesn't allow the account | It needs Premium and must be listed under User Management. Tap **Use another Spotify account** to switch. |
-| No Spotify player found | Open Spotify, play any song for a second, go back and tap **Refresh list**. |
+| Spotify doesn't allow the account | It needs Premium and must be listed under User Management. Tap **Anderes Spotify-Konto verwenden** to switch. |
+| No Spotify player found | Open Spotify, play any song for a second, go back and tap **Liste aktualisieren**. |
 | The camera is blocked | Allow camera access for the scanner page in the browser's settings. |
-| A card isn't in the list, or Spotify lacks the song | Scan another card. Or play the song yourself, tap **Start without scanning**, and enter the card's details before the reveal. |
+| A card isn't in the list, or Spotify lacks the song | Scan another card. Or play the song yourself, tap **Ohne Scannen starten**, and enter the card's details before the reveal. |
 
 For how the code is organized and tested, see the [README](README.md).

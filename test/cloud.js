@@ -74,7 +74,7 @@ async function run() {
   await until(() => crowd.every((c) => c.state?.me), "all joined");
   console.log("149 joined in", Math.round(performance.now() - t), "ms");
   const extra = await open(one.code, { t: "join", code: one.code, name: "Too many" });
-  await until(() => extra.errors.some((e) => /full/.test(e)), "151st refused");
+  await until(() => extra.errors.some((e) => /voll/.test(e)), "151st refused");
   send(crowd[0], "begin");
   send(host, "begin");
   const all = [host, ...crowd];
@@ -133,10 +133,10 @@ async function run() {
   assert.equal(host2.state.players, 0);
 
   const wrong = one.code === "000000" || two.code === "000000" ? "111111" : "000000";
-  for (let i = 0; i < 20; i++) assert.match((await open(wrong, null).then(async (c) => { await until(() => c.gone, "gone"); return c; })).gone, /no game/);
+  for (let i = 0; i < 20; i++) assert.match((await open(wrong, null).then(async (c) => { await until(() => c.gone, "gone"); return c; })).gone, /kein Spiel/);
   const blocked = await open(one.code, null);
   await until(() => blocked.gone, "blocked");
-  assert.match(blocked.gone, /Too many wrong codes/);
+  assert.match(blocked.gone, /Zu viele falsche Codes/);
   const made = [];
   for (let i = 0; i < 12; i++) made.push((await create()).status);
   assert.equal(made.at(-1), 429);
@@ -154,20 +154,20 @@ async function run() {
   send(master, "begin");
   await until(() => ann.state.phase === "idle", "begin");
   send(ben, "leave");
-  send(master, "kick", { name: "Cem" });
-  await until(() => ben.gone && /removed you/.test(cem.gone) && master.state.players === 3, "left and removed");
+  send(master, "kick", { names: ["Cem"] });
+  await until(() => ben.gone && /hat dich/.test(cem.gone) && master.state.players === 3, "left and removed");
   const active = setInterval(() => send(ann, "mark", { cell: 0 }), 200); // refused, but a sign of life
   t = performance.now();
   while (performance.now() - t < 1500) { send(master, "begin"); await pause(200); }
   assert.equal(dan.gone, null);
-  await until(() => /away for 5 minutes/.test(dan.gone), "Dan drops out by the alarm alone");
+  await until(() => /5 Minuten weg/.test(dan.gone), "Dan drops out by the alarm alone");
   clearInterval(active);
   assert.equal(ann.gone, null);
   await until(() => master.state.players === 2, "two left");
   send(master, "close");
   await until(() => ann.gone && master.gone, "closed");
   const late = await open(game.code, { t: "resume", id: ann.id });
-  await until(() => /no game/.test(late.gone), "closed game is deleted");
+  await until(() => /kein Spiel/.test(late.gone), "closed game is deleted");
   console.log("leaving, removing, dropping out and closing work");
 }
 let code = 0;

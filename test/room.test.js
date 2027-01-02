@@ -53,21 +53,29 @@ test("leaving after the end keeps the final results complete", () => {
 
 test("only the master removes players, and never themselves", () => {
   const { say, host, players: [ann, ben], last, has } = setup();
-  say(ann, "kick", { name: "Ben" });
+  say(ann, "kick", { names: ["Ben"] });
   assert.ok(has("Ben"));
-  say(host, "kick", { name: "Master" });
-  assert.match(last(host, "error").message, /can't be removed/);
+  say(host, "kick", { names: ["Master"] });
+  assert.match(last(host, "error").message, /nicht entfernt werden/);
   say(host, "begin");
   say(host, "start", { color: "blue" });
   say(ben, "answer", { value: "Queen" });
-  say(host, "kick", { name: "Ben" });
-  assert.match(last(ben, "gone").message, /removed you/);
+  say(host, "kick", { names: ["Ben"] });
+  assert.match(last(ben, "gone").message, /hat dich/);
   assert.ok(!has("Ben"));
   assert.equal(last(host, "state").state.answered, 0);
   say(ben, "answer", { value: "Abba" });
   say(host, "lock");
   say(host, "reveal", { song: {} });
   assert.deepEqual(last(host, "state").state.waitingFor, []);
+});
+
+test("the master removes several players at once, skipping anyone already gone", () => {
+  const { say, host, players: [ann, ben, cem], last, has } = setup(["Ann", "Ben", "Cem"]);
+  say(host, "kick", { names: ["Ann", "Cem", "Nobody", "Master"] });
+  assert.ok(!has("Ann") && !has("Cem") && has("Ben") && has("Master"));
+  assert.ok(last(ann, "gone") && last(cem, "gone"));
+  assert.equal(last(ben, "gone"), undefined);
 });
 
 test("everyone may see the leaderboard, without the secret player ids", () => {
@@ -105,7 +113,7 @@ for (const minutes of [5, 10, 15]) test(`absent players drop out after ${minutes
   wait(1);
   room.tick();
   assert.ok(!has("Ben") && has("Ann") && has("Master"));
-  assert.match(last(ben, "gone").message, new RegExp(`away for ${minutes} minutes`));
+  assert.match(last(ben, "gone").message, new RegExp(`${minutes} Minuten weg`));
   assert.match(last(host, "notice").message, /Ben/);
 });
 

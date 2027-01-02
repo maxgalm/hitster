@@ -29,7 +29,7 @@ async function requestToken(body) {
   const res = await fetch("https://accounts.spotify.com/api/token", { method: "POST", body: new URLSearchParams({ client_id: SPOTIFY_CLIENT_ID, ...body }) });
   if (!res.ok) {
     if (res.status === 400 || res.status === 401) localStorage.removeItem("spotify");
-    throw new SpotifyError("Spotify sign-in failed. Connect again.");
+    throw new SpotifyError("Die Anmeldung bei Spotify ist fehlgeschlagen. Verbinde dich noch einmal.");
   }
   const t = await res.json();
   localStorage.setItem("spotify", JSON.stringify({
@@ -44,23 +44,23 @@ export async function finishSignIn() {
   const login = JSON.parse(localStorage.getItem("spotifyLogin") ?? "null");
   localStorage.removeItem("spotifyLogin");
   history.replaceState(null, "", location.pathname + (login?.hash ?? ""));
-  if (!login || back.get("state") !== login.state || back.has("error")) throw new SpotifyError("Spotify sign-in was not completed. Connect again.");
+  if (!login || back.get("state") !== login.state || back.has("error")) throw new SpotifyError("Die Anmeldung bei Spotify wurde nicht abgeschlossen. Verbinde dich noch einmal.");
   await requestToken({ grant_type: "authorization_code", code: back.get("code"), redirect_uri: redirect, code_verifier: login.verifier });
 }
 
 async function api(method, path, body) {
-  if (!tokens()) throw new SpotifyError("Connect Spotify first.");
+  if (!tokens()) throw new SpotifyError("Verbinde zuerst Spotify.");
   if (Date.now() > tokens().until) await requestToken({ grant_type: "refresh_token", refresh_token: tokens().refresh });
   const res = await fetch("https://api.spotify.com/v1" + path, {
     method, headers: { authorization: `Bearer ${tokens().access}`, "content-type": "application/json" }, body: body && JSON.stringify(body),
   });
   if (res.ok) return res.status === 204 ? null : res.json().catch(() => null);
   const reason = (await res.json().catch(() => null))?.error?.message ?? "";
-  if (res.status === 401) { localStorage.removeItem("spotify"); throw new SpotifyError("Your Spotify sign-in expired. Connect again."); }
-  if (res.status === 403) throw new SpotifyError(`Spotify doesn't allow this account here. It needs Premium and must be listed under "User Management" of the Spotify app. Tap "Use another Spotify account" to switch. ${reason}`);
-  if (res.status === 404) throw new SpotifyError("Spotify can't find your player. Open the Spotify app, play any song for a second, then come back.");
-  if (res.status === 429) throw new SpotifyError("Spotify is limiting requests. Wait a moment and try again.");
-  throw new SpotifyError(`Spotify refused the request (${res.status}). ${reason}`);
+  if (res.status === 401) { localStorage.removeItem("spotify"); throw new SpotifyError("Deine Spotify-Anmeldung ist abgelaufen. Verbinde dich noch einmal."); }
+  if (res.status === 403) throw new SpotifyError(`Spotify lässt dieses Konto hier nicht zu. Es braucht Premium und muss in der Spotify-App unter "User Management" eingetragen sein. Über "Anderes Spotify-Konto verwenden" wechselst du. ${reason}`);
+  if (res.status === 404) throw new SpotifyError("Spotify findet deinen Player nicht. Öffne die Spotify-App, spiel kurz irgendeinen Song an und komm dann zurück.");
+  if (res.status === 429) throw new SpotifyError("Spotify bremst gerade die Anfragen. Warte kurz und versuch es noch einmal.");
+  throw new SpotifyError(`Spotify hat die Anfrage abgelehnt (${res.status}). ${reason}`);
 }
 
 export const devices = async () => (await api("GET", "/me/player/devices")).devices.filter((d) => d.id && !d.is_restricted);

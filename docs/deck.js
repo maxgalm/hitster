@@ -25,11 +25,11 @@ function stopCamera() {
 
 async function startCamera() {
   show("scan", false);
-  say("Hold the card's QR code in front of the camera.");
+  say("Halte den QR-Code der Karte vor die Kamera.");
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
   } catch {
-    say("The camera is blocked. Allow camera access for this page in Safari, then try again.");
+    say("Die Kamera ist blockiert. Erlaube dieser Seite in Safari den Kamerazugriff und versuch es noch einmal.");
     return show("scan", true);
   }
   show("view", true);
@@ -59,24 +59,24 @@ async function startCamera() {
 async function found(text) {
   try {
     let track = spotifyTrack(text), id = track ? "unlisted" : cardId(text, sets);
-    if (!id) throw new spotify.SpotifyError("That isn't a music card. Scan the QR code on the back of a card.");
+    if (!id) throw new spotify.SpotifyError("Das ist keine Musikkarte. Scanne den QR-Code auf der Rückseite einer Karte.");
     const [set, number] = id.split("/");
     const card = sets[set]?.[number];
     if (!track) {
-      if (!card) throw new spotify.SpotifyError(`Card ${number} of set "${set}" isn't in the list. Scan another card, or start the song yourself and use "Start without scanning" in the game.`);
-      say("Card found. Starting the song…");
+      if (!card) throw new spotify.SpotifyError(`Karte ${number} aus dem Set "${set}" ist nicht in der Liste. Scanne eine andere Karte oder starte den Song selbst und nutze im Spiel "Ohne Scannen starten".`);
+      say("Karte erkannt. Der Song startet…");
       track = await spotify.findTrack(card);
-      if (!track) throw new spotify.SpotifyError("Spotify doesn't have this song. Scan another card.");
+      if (!track) throw new spotify.SpotifyError("Spotify hat diesen Song nicht. Scanne eine andere Karte.");
     }
     await spotify.play(track, $("device").value);
-    say("Playing. Returning to the game…");
+    say("Läuft. Zurück zum Spiel…");
     if (back) location.href = `${back}#${new URLSearchParams({ card: id })}`;
   } catch (error) { problem(error); }
 }
 
 function problem(error) {
   if (!(error instanceof spotify.SpotifyError)) console.error(error);
-  say(error instanceof spotify.SpotifyError ? error.message : "Something went wrong. Check your internet connection and try again.");
+  say(error instanceof spotify.SpotifyError ? error.message : "Etwas ist schiefgegangen. Prüf deine Internetverbindung und versuch es noch einmal.");
   refreshButtons();
 }
 
@@ -85,23 +85,23 @@ function refreshButtons() {
   show("connect", !ready && spotify.configured());
   show("controls", ready);
   show("scan", ready && !scanning);
-  $("scan").textContent = "Scan a card";
+  $("scan").textContent = "Karte scannen";
 }
 
 async function listDevices() {
   const list = await spotify.devices();
   const wanted = localStorage.getItem("device");
   $("device").replaceChildren(...list.map((d) => new Option(d.name, d.id, false, d.id === wanted || (d.is_active && !list.some((x) => x.id === wanted)))));
-  if (!list.length) $("device").append(new Option("No player found", ""));
+  if (!list.length) $("device").append(new Option("Kein Player gefunden", ""));
   return list.length;
 }
-const NO_PLAYER = "No Spotify player found. Open the Spotify app, play any song for a second, then come back here.";
+const NO_PLAYER = "Kein Spotify-Player gefunden. Öffne die Spotify-App, spiel kurz irgendeinen Song an und komm dann zurück.";
 
 const guarded = (action) => async () => { try { await action(); } catch (error) { problem(error); } };
 $("connect").onclick = guarded(() => spotify.signIn());
 $("switch").onclick = guarded(() => { stopCamera(); return spotify.signIn(true); });
 $("scan").onclick = guarded(startCamera);
-$("refresh").onclick = guarded(async () => say(await listDevices() ? "Player list updated." : NO_PLAYER));
+$("refresh").onclick = guarded(async () => say(await listDevices() ? "Liste aktualisiert." : NO_PLAYER));
 $("device").onchange = () => localStorage.setItem("device", $("device").value);
 $("pause").onclick = guarded(() => spotify.pause($("device").value));
 $("resume").onclick = guarded(() => spotify.resume($("device").value));
@@ -115,14 +115,14 @@ const params = new URLSearchParams(location.hash.slice(1));
 back = returnUrl(params.get("return"));
 mode = params.get("mode") ?? "controls";
 if (back) { $("back").href = back; show("back", true); }
-$("title").textContent = mode === "scan" ? "Scan a card" : "Music controls";
+$("title").textContent = mode === "scan" ? "Karte scannen" : "Musiksteuerung";
 
 try {
   sets = await (await fetch("cards.json")).json();
   refreshButtons();
-  if (!spotify.configured()) say("Spotify isn't set up yet. Add your Client ID to docs/config.js.");
-  else if (!spotify.signedIn()) say("Connect your Spotify Premium account once to play songs from here.");
+  if (!spotify.configured()) say("Spotify ist noch nicht eingerichtet. Trag deine Client ID in docs/config.js ein.");
+  else if (!spotify.signedIn()) say("Verbinde einmal dein Spotify-Premium-Konto, um von hier Songs abzuspielen.");
   else if (!(await listDevices())) say(NO_PLAYER);
   else if (mode === "scan") await startCamera();
-  else say(back ? "Control the music, then go back to the game." : "Ready. Start scanning from the game on your laptop's address.");
+  else say(back ? "Steuere die Musik und geh dann zurück zum Spiel." : "Bereit. Starte das Scannen aus dem Spiel unter der Adresse deines Laptops.");
 } catch (error) { problem(error); }

@@ -8,15 +8,15 @@ export const COLORS = ["blue", "green", "yellow", "red"];
 export const IDLE_MINUTES = [5, 10, 15];
 
 export const CATEGORIES = {
-  artist: { label: "Artist", ask: "Who performs this song?", input: "text", check: "self" },
-  title: { label: "Song title", ask: "What is this song called?", input: "text", check: "self" },
-  decade: { label: "Decade", ask: "Which decade is it from?", input: "decade", check: "year", test: (a, y) => Number(a) === Math.floor(y / 10) * 10 },
-  year: { label: "Exact year", ask: "Which exact year was it released?", input: "year", check: "year", test: within(0) },
-  year2: { label: "Year ± 2", ask: "Which year was it released? Two years either way counts.", input: "year", check: "year", test: within(2) },
-  year3: { label: "Year ± 3", ask: "Which year was it released? Three years either way counts.", input: "year", check: "year", test: within(3) },
-  year4: { label: "Year ± 4", ask: "Which year was it released? Four years either way counts.", input: "year", check: "year", test: within(4) },
-  before2000: { label: "Before 2000?", ask: "Was it released before 2000?", input: "choice", options: ["Before 2000", "2000 or later"], check: "year", test: (a, y) => (a === "Before 2000") === y < 2000 },
-  group: { label: "Solo or group", ask: "Is it a solo artist or a group? Duets count as groups.", input: "choice", options: ["Solo artist", "Group"], check: "self" },
+  artist: { label: "Interpret", ask: "Wer singt oder spielt diesen Song?", input: "text", check: "self" },
+  title: { label: "Songtitel", ask: "Wie heißt dieser Song?", input: "text", check: "self" },
+  decade: { label: "Jahrzehnt", ask: "Aus welchem Jahrzehnt ist er?", input: "decade", check: "year", test: (a, y) => Number(a) === Math.floor(y / 10) * 10 },
+  year: { label: "Genaues Jahr", ask: "In welchem Jahr genau ist er erschienen?", input: "year", check: "year", test: within(0) },
+  year2: { label: "Jahr ± 2", ask: "In welchem Jahr ist er erschienen? Zwei Jahre daneben zählen noch.", input: "year", check: "year", test: within(2) },
+  year3: { label: "Jahr ± 3", ask: "In welchem Jahr ist er erschienen? Drei Jahre daneben zählen noch.", input: "year", check: "year", test: within(3) },
+  year4: { label: "Jahr ± 4", ask: "In welchem Jahr ist er erschienen? Vier Jahre daneben zählen noch.", input: "year", check: "year", test: within(4) },
+  before2000: { label: "Vor 2000?", ask: "Ist er vor 2000 erschienen?", input: "choice", options: ["Vor 2000", "2000 oder später"], check: "year", test: (a, y) => (a === "Vor 2000") === y < 2000 },
+  group: { label: "Solo oder Gruppe", ask: "Ist es ein Solokünstler oder eine Gruppe? Duette zählen als Gruppe.", input: "choice", options: ["Solo", "Gruppe"], check: "self" },
 };
 
 export const FIRST_YEAR = 1900;
