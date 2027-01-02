@@ -178,7 +178,7 @@ dialog[open]::backdrop { background: rgb(0 0 0 / .55); }
 /* Something to watch while everyone joins. */
 .waiting { justify-items: center; text-align: center; padding-bottom: 8px; }
 .disco { width: 220px; height: 220px; }
-.record { width: 180px; height: auto; justify-self: center; }
+.record { width: min(100%, 250px); height: auto; justify-self: center; }
 .record.big { width: 290px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 

@@ -90,13 +90,14 @@ const FLAT = 0.58; // how much of its height a record lying on the table shows
 // seconds: since the scratching record appeared, or null for one that just keeps playing.
 function record(canvas, time, seconds) {
   const pen = canvas.getContext("2d");
-  const { width: w, height: h } = canvas;
+  const w = 440, h = 340; // drawn at this size, sharpened for dense screens
   const cx = w * 0.45, cy = h * 0.62, r = w * 0.39;
   const HIT = 0.9; // when the needle jumps
   const since = seconds === null ? -1 : seconds - HIT;
   // It runs, then after the scratch jerks back and forth until it stands.
   const turn = since < 0 ? time / 1800 * Math.PI * 2
     : HIT * 1000 / 1800 * Math.PI * 2 + 0.5 * Math.sin(since * 22) * Math.exp(-since * 3.5);
+  pen.setTransform(canvas.width / w, 0, 0, canvas.width / w, 0, 0);
   pen.clearRect(0, 0, w, h);
 
   const disc = (radius, color) => { pen.beginPath(); pen.arc(0, 0, radius, 0, Math.PI * 2); pen.fillStyle = color; pen.fill(); };

@@ -474,15 +474,15 @@ function entryScreen() {
 
 function playerScreen() {
   const { phase, me } = state;
-  if (phase === "lobby") return `<h1>Du bist dabei, ${esc(me.name)}</h1>
+  if (phase === "lobby") return `<h1>Du bist dabei, ${esc(me.name)}!</h1>
     <div class="panel waiting" role="status"><canvas class="disco" data-anim="disco" width="440" height="440" aria-hidden="true"></canvas><h2>Bitte warte noch kurz</h2>
       <p>Noch treten Spieler bei. Sobald alle da sind, eröffnet die Spielleitung das Spiel.</p></div>
     <p class="quiet">Das ist dein Board:</p>${board()}${legend()}`;
-  if (phase === "open") return `<h1>Der nächste Song läuft. Hör zu und rate mit.</h1>${tag()}<canvas class="record" data-anim="play" width="440" height="340" aria-hidden="true"></canvas>${answerForm()}${board()}`;
+  if (phase === "open") return `<h1>Der nächste Song läuft. Hör zu und rate mit.</h1>${tag()}<canvas class="record" data-anim="play" width="880" height="680" aria-hidden="true"></canvas>${answerForm()}`;
   if (phase === "locked") return `<h1>Keine Antworten mehr</h1>${tag()}<p>Gleich kommt die Auflösung.</p>${me.answer !== null ? `<p>Deine Antwort: <strong>${esc(me.answer)}</strong></p>` : ""}${board()}`;
   if (phase === "reveal") return `${tag()}${songPanel()}${resultPanel()}${board()}`;
   if (phase === "ended") return `<h1>Endergebnis</h1>${finalPanel()}${board()}`;
-  return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Macht euch bereit"}</h1>${bingoPanel()}<p>Warte auf den nächsten Song.</p>${board()}
+  return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Macht euch bereit!"}</h1>${bingoPanel()}<p>Warte auf den nächsten Song…</p>${board()}
     <p class="quiet">${plural(me.hits, "richtige Antwort", "richtige Antworten")}${me.streak > 1 ? `, ${me.streak} in Folge` : ""}</p>${legend()}`;
 }
 
@@ -512,7 +512,7 @@ function hostScreen() {
       <p class="quiet">Code ${state.code}, ${state.online} von ${state.players} verbunden</p>
       ${music}`;
   if (phase === "open") return `<h1>Der Song läuft</h1>${tag()}
-      <div class="panel"><h2>${state.answered} von ${state.players} haben geantwortet</h2><button class="main" data-do="lock">Antworten schließen</button>${music}${SKIP_BUTTON}</div>${answerForm()}${board()}`;
+      <div class="panel"><h2>${state.answered} von ${state.players} haben geantwortet</h2><button class="main" data-do="lock">Antworten schließen</button>${music}${SKIP_BUTTON}</div>${answerForm()}`;
   if (phase === "locked") return `<h1>Prüf die Karte</h1>${tag()}<form class="panel" data-do="reveal">
       <p>${state.round.song ? "Korrigiere, was von der gedruckten Karte abweicht." : state.deck ? "Diese Karte ist nicht in der Liste. Gib ein, was auf der Karte steht." : "Gib ein, was auf der Karte steht. Nach der Auflösung sehen es alle."}</p>
       ${field("title", "Songtitel", needed("title"))}${field("artist", "Interpret", needed("artist"))}
