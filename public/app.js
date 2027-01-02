@@ -1,6 +1,6 @@
 import { CATEGORIES, COLORS, FIRST_YEAR, IDLE_MINUTES, decades } from "/categories.js";
 import qrcode from "/qrcode.mjs";
-import { spinDiscoBall } from "/disco.js";
+import { animate, replay } from "/animations.js";
 
 const role = { "/host": "host", "/screen": "screen" }[location.pathname] ?? "player";
 // In the cloud anyone can start a game. The laptop's own server removes this mark from the page.
@@ -128,7 +128,9 @@ function receive(next) {
   else if (newStep && !skipped.open) {
     sheet.close();
     question.close("");
+    const playing = app.querySelector('canvas[data-anim="play"]')?.getBoundingClientRect(); // still the old screen
     open(skipped);
+    replay(skipped.querySelector("canvas"), playing);
   }
   if (newRanking) send("ranking");
   if (newStep) { drafts = {}; changing = false; }
@@ -473,14 +475,14 @@ function entryScreen() {
 function playerScreen() {
   const { phase, me } = state;
   if (phase === "lobby") return `<h1>Du bist dabei, ${esc(me.name)}</h1>
-    <div class="panel waiting" role="status"><canvas class="disco" width="440" height="440" aria-hidden="true"></canvas><h2>Bitte warte noch kurz</h2>
+    <div class="panel waiting" role="status"><canvas class="disco" data-anim="disco" width="440" height="440" aria-hidden="true"></canvas><h2>Bitte warte noch kurz</h2>
       <p>Noch treten Spieler bei. Sobald alle da sind, eröffnet die Spielleitung das Spiel.</p></div>
     <p class="quiet">Das ist dein Board:</p>${board()}${legend()}`;
-  if (phase === "open") return `<h1>Der nächste Song läuft. Hör zu und rate mit.</h1>${tag()}${answerForm()}${board()}`;
+  if (phase === "open") return `<h1>Der nächste Song läuft. Hör zu und rate mit.</h1>${tag()}<canvas class="record" data-anim="play" width="440" height="340" aria-hidden="true"></canvas>${answerForm()}${board()}`;
   if (phase === "locked") return `<h1>Keine Antworten mehr</h1>${tag()}<p>Gleich kommt die Auflösung.</p>${me.answer !== null ? `<p>Deine Antwort: <strong>${esc(me.answer)}</strong></p>` : ""}${board()}`;
   if (phase === "reveal") return `${tag()}${songPanel()}${resultPanel()}${board()}`;
   if (phase === "ended") return `<h1>Endergebnis</h1>${finalPanel()}${board()}`;
-  return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Macht euch bereit"}</h1>${bingoPanel()}<p>Warte auf den ${state.turn ? "nächsten" : "ersten"} Song.</p>${board()}
+  return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Macht euch bereit"}</h1>${bingoPanel()}<p>Warte auf den nächsten Song.</p>${board()}
     <p class="quiet">${plural(me.hits, "richtige Antwort", "richtige Antworten")}${me.streak > 1 ? `, ${me.streak} in Folge` : ""}</p>${legend()}`;
 }
 
@@ -539,7 +541,7 @@ function render() {
   // The laptop's master has no menu before entering a name: there is nothing in it yet.
   if (role === "player" || (role === "host" && (state.me || cloud))) html = MENU_BUTTON + html;
   show(html, `${state.turn} ${state.phase}`);
-  spinDiscoBall();
+  animate();
 }
 
 // ---------- input ----------
