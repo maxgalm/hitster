@@ -1,7 +1,8 @@
 # Beatgrid in the cloud
 
 Anyone who opens the page can start a game from their phone. No laptop, no shared Wi-Fi and no approved
-Spotify account are needed. The master plays the songs with the official Hitster app.
+Spotify account are needed. Beatgrid draws the songs and plays 30 seconds of each, or the master plays printed cards with
+the official Hitster app.
 
 ## Publish it
 
@@ -33,16 +34,26 @@ To take the page offline and delete all games, run `npx wrangler delete`.
 
 ## Host a game
 
-You need Hitster cards and the Hitster app.
+You need a device that can play music loud enough for everyone. Hitster cards and the Hitster app are optional.
 
 1. Open the address and tap **Spiel erstellen**, then **Neues Spiel erstellen**. Enter your name.
 2. Players scan the QR code on your screen, or open the address and type the six-digit code.
-3. Choose a category for each color, the **Spielmodus** (**Klassisch** or **Punkte**) and when inactive players drop
+3. Under **Musik**, choose **Aus der App** or **Hitster-Karten**. Then choose a category for each color, the **Spielmodus** (**Klassisch** or **Punkte**) and when inactive players drop
    out, then tap **Spiel starten**.
 
 Latecomers can join at any time: open the menu **☰** and choose **Spieler einladen** to show the QR code and game code.
 
-Each turn:
+Each turn with **Aus der App**:
+
+1. Pick a category and tap **Runde starten**. The song plays on this device. **Pause** and **Von vorn** control it.
+2. Send your own guess: nobody sees the solution early, not even you. Tap **Antworten schließen** when most have answered.
+3. Tap **Für alle auflösen**. Year, country, and solo or group are checked by the game; players judge artist and title themselves.
+4. Wait for **Alle sind fertig**, then tap **Runde abschließen**.
+
+No song comes twice before all were played. **Herkunftsland** can only be asked with these songs. For country and for solo
+or group, only the main artists count, not guests.
+
+Each turn with **Hitster-Karten**:
 
 1. Pick a category and tap **Runde starten**.
 2. Switch to the Hitster app, scan a card and play the song. Don't look at the title if you are guessing too.
@@ -50,8 +61,35 @@ Each turn:
 4. Enter what the card says and tap **Für alle auflösen**. Only what the category needs is required.
 5. Wait for **Alle sind fertig**, then tap **Runde abschließen**.
 
-To drop a turn before the reveal, tap **Runde überspringen**. Nothing of it counts. Stop the song in the Hitster app\nyourself; Beatgrid can't control it.\n\nKeep using the same phone and browser as master, because that browser holds the key to your game.
+To drop a turn before the reveal, tap **Runde überspringen**. Nothing of it counts. Stop a song in the Hitster app
+yourself; Beatgrid can't control it.
+
+Keep using the same phone and browser as master, because that browser holds the key to your game.
 Don't use a private window: closing it loses the key. [INSTRUCTIONS.md](INSTRUCTIONS.md#categories) describes the categories, how to [manage players](INSTRUCTIONS.md#manage-players) and the rules.
+
+## Song list
+
+Games draw their songs from a database, and the clips come from Deezer. Deezer's
+[developer terms](https://developers.deezer.com/termsofuse) require approval of each app and restrict games, so ask there
+before you publish this.
+
+Put three CSV files in one folder:
+
+| File | Columns |
+| --- | --- |
+| `tracks.csv` | `track_id`, `songname`, `jahr_erstveroeffentlichung`, `isrc`, `deezer_id` (may be empty), `spotify_url` (may be empty) |
+| `artists.csv` | `artist_id`, `name`, `artist_type` (`Solo` or `Gruppe`), `herkunftsland` (in German, such as `Schweden`, `USA`, `Großbritannien`) |
+| `track_artists.csv` | `track_id`, `artist_id`, `rolle` (`primary` or `featured`) |
+
+Then load them into the database on your computer:
+
+```bash
+npm run songs -- ~/Desktop/songs
+```
+
+The list is checked first; if anything is wrong, nothing is imported. Songs without a clip at Deezer are reported.
+Start the game on your computer with `npm run cloud` to try them. Importing again updates the songs. Songs missing from the files stay in the database, and so do its two extra columns:
+`r2_key` (an own clip, empty for now) and `aktiv` (`0` means never draw this song).
 
 ## Install it like an app
 

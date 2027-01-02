@@ -7,8 +7,9 @@ const MIN = 60_000;
 mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000_000_000 });
 const wait = (minutes) => mock.timers.tick(minutes * MIN);
 
-function setup(names = ["Ann", "Ben"]) {
+function setup(names = ["Ann", "Ben"], more = {}) {
   const room = new Room({
+    ...more,
     game: newGame("123456"), hostKey: "key",
     send: (c, m) => c.got.push(m), changed: () => {}, info: () => ({}),
     seen: (c) => (c.open ? Date.now() : c.seenAt),
@@ -217,4 +218,50 @@ test("only devices whose view changed get a new one, but whoever asked is always
   say(ann, "answer", { value: "Abba" }); // the page waits for this to close the input
   assert.equal(states(ann), own + 1);
   assert.equal(states(ben), other);
+});
+
+test("drawing a song takes a moment: double taps and a restart in between do no harm", async () => {
+  const waiting = [];
+  const songs = {
+    draw: (played) => new Promise((ok, no) => waiting.push({ played, ok: (id) => ok({ song: { title: "T", artist: "A", year: 1990 }, source: { id }, clip: "c" + id, countries: [], played: [...played, id] }), no })),
+    clip: async ({ id }) => "new" + id,
+  };
+  const { room, say, host, players: [ann], last } = setup(undefined, { songs });
+  say(host, "source", { source: "app" });
+  say(host, "begin");
+  const first = say(host, "start", { color: "blue" });
+  await say(host, "start", { color: "blue" });
+  assert.equal(waiting.length, 1);
+  assert.equal(room.game.phase, "idle");
+  waiting[0].ok(1);
+  await first;
+  assert.equal(last(host, "state").state.round.clip, "c1");
+  assert.equal(last(ann, "state").state.phase, "open");
+  await say(host, "clip");
+  assert.match(last(host, "state").state.round.clip, /^new1#\d+$/);
+  say(host, "skip");
+
+  const failed = say(host, "start", { color: "red" });
+  assert.deepEqual(waiting[1].played, [1]);
+  waiting[1].no(new Error("network"));
+  const log = mock.method(console, "error", () => {});
+  await failed;
+  log.mock.restore();
+  assert.match(last(host, "error").message, /nicht geklappt/);
+  assert.equal(room.game.phase, "idle");
+
+  const late = say(host, "start", { color: "red" }); // still possible after a failure
+  say(host, "reset");
+  waiting[2].ok(3);
+  await late;
+  assert.equal(room.game.phase, "lobby");
+  assert.equal(room.game.source, "app");
+  assert.deepEqual(room.game.played, [1]);
+});
+
+test("without a song list only printed cards can be chosen", () => {
+  const { room, say, host, last } = setup();
+  say(host, "source", { source: "app" });
+  assert.match(last(host, "error").message, /keine Songliste/);
+  assert.equal(room.game.source, "cards");
 });

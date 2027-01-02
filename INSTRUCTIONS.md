@@ -93,7 +93,7 @@ account by name and email under **User Management** in the Spotify dashboard. Pl
 | --- | --- | --- |
 | Interpret | You named the performer | the player |
 | Songtitel | You named the song | the player |
-| Solo oder Gruppe | You chose the right one; duets count as groups | the player |
+| Solo oder Gruppe | You chose the right one; duets count as groups, guests don't | the player |
 | Jahrzehnt | The decade matches | the game |
 | Genaues Jahr | The year matches | the game |
 | Jahr ± 2, ± 3, ± 4 | You are within that many years | the game |
@@ -111,7 +111,10 @@ These steps are for the master.
 5. Compare the title, artist and year with the printed card, and correct them if needed. Tap **Für alle auflösen**.
 6. A yellow box names the players who are still choosing. Wait until it says **Alle sind fertig**, then tap **Runde abschließen**. You can also tap **Trotzdem abschließen**, but then those players lose their field for this turn. New bingos are announced to everyone.
 
-Wrong song, or something else went wrong? Tap **Runde überspringen** any time before the reveal. Nothing of that\nturn counts, everyone is told, and you are back at the category choice. Spotify is paused for you.\n\n**Musiksteuerung** lets you pause, resume, restart the song or choose another speaker.
+Wrong song, or something else went wrong? Tap **Runde überspringen** any time before the reveal. Nothing of that
+turn counts, everyone is told, and you are back at the category choice. Spotify is paused for you.
+
+**Musiksteuerung** lets you pause, resume, restart the song or choose another speaker.
 
 Tapped the wrong field? Tap it again to take it back and choose another one. This works until the master ends the round.
 

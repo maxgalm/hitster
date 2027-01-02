@@ -12,6 +12,7 @@
     "new": "node --env-file-if-exists=.env server/index.js --new",
     "test": "node --test test/*.test.js",
     "cards": "node scripts/build-cards.js",
+    "songs": "node scripts/import-songs.js",
     "cloud": "wrangler dev",
     "deploy": "wrangler deploy"
   },

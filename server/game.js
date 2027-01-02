@@ -6,11 +6,14 @@
 //   reveal  players see the solution, judge text answers and mark a field
 //   idle    turn is over, bingos are announced
 import { randomBytes, randomInt } from "node:crypto";
-import { CATEGORIES, COLORS, FIRST_YEAR, IDLE_MINUTES, cleanAnswer } from "../public/categories.js";
+import { CATEGORIES, COLORS, FIRST_YEAR, IDLE_MINUTES, askable, cleanAnswer } from "../public/categories.js";
 
 export const MAX_PLAYERS = 150;
 // classic: bingos before right answers before the longest run. points: one sum decides.
 export const MODES = ["classic", "points"];
+// Where the songs come from. cards: printed cards, the master enters the solution.
+// app: drawn from the database, and nobody sees the solution early, not even the master.
+export const SOURCES = ["cards", "app"];
 const POINTS = { line: 3, hit: 1, longest: 3 };
 
 export class GameError extends Error {}
@@ -48,6 +51,8 @@ export function newGame(code = newCode()) {
     categories: { blue: "artist", green: "title", yellow: "decade", red: "year2" },
     idleMinutes: 5,
     mode: "classic",
+    source: "cards",
+    played: [], // numbers of the songs drawn so far
     turn: 0,
     round: null,
     players: {},
@@ -78,6 +83,7 @@ export function setCategories(game, wanted) {
   need(game.phase === "lobby", "Nach dem Start lassen sich die Kategorien nicht mehr ändern.");
   const picked = COLORS.map((c) => wanted?.[c]);
   need(picked.every((k) => Object.hasOwn(CATEGORIES, k)), "Wähle für jede Farbe eine Kategorie.");
+  need(picked.every((k) => askable(k, game.source ?? "cards")), "Diese Kategorie gibt es nur mit Songs aus der App.");
   need(new Set(picked).size === COLORS.length, "Jede Kategorie darf nur einmal vorkommen.");
   game.categories = Object.fromEntries(COLORS.map((c, i) => [c, picked[i]]));
 }
@@ -94,6 +100,17 @@ export function setMode(game, mode) {
   game.mode = mode;
 }
 
+export function setSource(game, source) {
+  need(game.phase === "lobby", "Die Musik lässt sich nach dem Start nicht mehr umstellen.");
+  need(SOURCES.includes(source), "Diese Musikquelle gibt es nicht.");
+  game.source = source;
+  // A category that can't be asked any more makes room for one that isn't in use.
+  for (const c of COLORS) {
+    if (askable(game.categories[c], source)) continue;
+    game.categories[c] = Object.keys(CATEGORIES).find((k) => askable(k, source) && !Object.values(game.categories).includes(k));
+  }
+}
+
 export function remove(game, id) {
   need(Object.hasOwn(game.players, id), "Dieser Spieler ist schon weg.");
   need(id !== game.hostId, "Die Spielleitung kann nicht entfernt werden.");
@@ -106,21 +123,31 @@ export function begin(game) {
   game.phase = "idle";
 }
 
-export function startRound(game, { color, card = null, seconds = 0 }, now = Date.now()) {
+export function checkStart(game, color) {
   need(game.phase === "idle", "Schließ zuerst die laufende Runde ab.");
   need(COLORS.includes(color), "Wähle zuerst eine Farbe.");
+}
+
+// card: what a printed card says, if known. drawn: a song from the database, see cloud/songs.js.
+export function startRound(game, { color, card = null, drawn = null, seconds = 0 }, now = Date.now()) {
+  checkStart(game, color);
   const limit = Math.min(Math.max(Number(seconds) || 0, 0), 600);
   for (const p of Object.values(game.players)) Object.assign(p, { answer: null, correct: null, marked: false });
   game.turn++;
   game.skipped = false;
   game.bingos = [];
   game.round = { color, category: game.categories[color], song: card, endsAt: limit ? now + limit * 1000 : null };
+  if (drawn) {
+    const { song, source, clip, countries, played } = drawn;
+    Object.assign(game.round, { song, source, clip, countries, drawn: true });
+    game.played = played;
+  }
   game.phase = "open";
 }
 
 export function answer(game, id, raw) {
   need(game.phase === "open", "Es werden keine Antworten mehr angenommen.");
-  const value = cleanAnswer(game.round.category, raw);
+  const value = cleanAnswer(game.round.category, raw, undefined, game.round.countries);
   need(value !== null, CATEGORIES[game.round.category].input === "year"
     ? `Gib ein Jahr von ${FIRST_YEAR} bis ${new Date().getFullYear()} ein.` : "Gib zuerst eine Antwort ein.");
   game.players[id].answer = value;
@@ -143,18 +170,21 @@ export function skip(game) {
 
 export function reveal(game, song) {
   need(game.phase === "locked", "Schließ zuerst die Antworten.");
-  const category = CATEGORIES[game.round.category];
-  const year = Number(song?.year) || null;
-  const validYear = Number.isInteger(year) && year >= FIRST_YEAR && year <= new Date().getFullYear();
-  need(validYear || (year === null && category.check === "self"), "Gib das Jahr ein, das auf der Karte steht.");
-  game.round.song = {
-    title: String(song.title ?? "").trim().slice(0, 200),
-    artist: String(song.artist ?? "").trim().slice(0, 200),
-    year,
-  };
+  const category = CATEGORIES[game.round.category], { drawn } = game.round;
+  if (!drawn) {
+    const year = Number(song?.year) || null;
+    const validYear = Number.isInteger(year) && year >= FIRST_YEAR && year <= new Date().getFullYear();
+    need(validYear || (year === null && category.check === "self"), "Gib das Jahr ein, das auf der Karte steht.");
+    game.round.song = {
+      title: String(song.title ?? "").trim().slice(0, 200),
+      artist: String(song.artist ?? "").trim().slice(0, 200),
+      year,
+    };
+  }
   for (const p of Object.values(game.players)) {
     if (p.answer === null) p.correct = false;
-    else if (category.check === "year") p.correct = category.test(p.answer, year);
+    else if (category.check === "year") p.correct = category.test(p.answer, game.round.song.year);
+    else if (drawn && category.known) p.correct = category.known(p.answer, game.round.song);
   }
   game.phase = "reveal";
 }
@@ -234,14 +264,17 @@ export function view(game, role, id, now = Date.now(), online = null) {
   const { round, phase } = game;
   const isHost = role === "host";
   const out = {
-    role, phase, turn: game.turn, categories: game.categories, mode: game.mode ?? "classic",
+    role, phase, turn: game.turn, categories: game.categories, mode: game.mode ?? "classic", source: game.source ?? "cards",
     players: all.length, bingos: phase === "idle" || phase === "ended" ? game.bingos : [],
   };
   if (phase === "idle" && game.skipped) out.skipped = true;
   if (round) {
     out.round = { color: round.color, category: round.category };
     if (phase === "open" && round.endsAt) out.round.msLeft = Math.max(0, round.endsAt - now);
-    if (phase === "reveal" || phase === "idle" || (isHost && phase === "locked")) out.round.song = round.song;
+    if (phase === "reveal" || phase === "idle" || (isHost && phase === "locked" && !round.drawn)) out.round.song = round.song;
+    if (phase === "open" && CATEGORIES[round.category].input === "country") out.round.countries = round.countries;
+    // The master's device plays the song. The clip's address says nothing about it.
+    if (isHost && round.drawn) Object.assign(out.round, { drawn: true, clip: phase === "idle" || phase === "ended" ? undefined : round.clip });
   }
   if (role !== "player") {
     out.code = game.code;

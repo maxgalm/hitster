@@ -180,3 +180,53 @@ test("a mistapped field can be taken back until the round ends", () => {
   assert.throws(() => g.unmark(game, ann.id, 4), g.GameError);
   assert.deepEqual(ann.marks, [4]);
 });
+
+const drawn = (more = {}) => ({
+  song: { title: "Lied", artist: "Duo", year: 1985, type: "Gruppe", countries: ["Schweden", "USA"], spotify: "https://x", ...more },
+  source: { id: 7, deezer: 1, isrc: "I" }, clip: "https://clip", countries: ["Italien", "Schweden", "USA"], played: [7],
+});
+
+test("songs from the database: nobody sees the solution early, and the server checks the answers", () => {
+  const { game, host, ann } = setup();
+  game.phase = "lobby";
+  g.setSource(game, "app");
+  g.setCategories(game, { blue: "country", green: "group", yellow: "year", red: "title" });
+  g.begin(game);
+  const secret = (role, id) => assert.doesNotMatch(JSON.stringify(g.view(game, role, id).round), /Lied|Duo|1985|"deezer"|https:\/\/x/);
+  const turn = (color, a, b) => {
+    g.startRound(game, { color, drawn: drawn() });
+    secret("host", host.id); secret("player", ann.id); secret("screen");
+    g.answer(game, host.id, a);
+    g.answer(game, ann.id, b);
+    g.lock(game);
+    secret("host", host.id); secret("player", ann.id); secret("screen");
+    g.reveal(game, { title: "cheated", year: 2000 });
+    const right = [host.correct, ann.correct];
+    g.finishTurn(game);
+    return right;
+  };
+  assert.deepEqual(turn("blue", "USA", "Italien"), [true, false]);
+  assert.deepEqual(turn("green", "Solo", "Gruppe"), [false, true]);
+  assert.deepEqual(turn("yellow", "1985", "1986"), [true, false]);
+  assert.deepEqual(turn("red", "Lied", "Lied"), [null, null], "titles are still judged by the player");
+  assert.equal(game.round.song.title, "Lied");
+  assert.deepEqual(game.played, [7]);
+
+  g.startRound(game, { color: "blue", drawn: drawn() });
+  assert.throws(() => g.answer(game, ann.id, "Atlantis"), g.GameError);
+  assert.equal(g.view(game, "host", host.id).round.clip, "https://clip");
+  assert.equal(g.view(game, "player", ann.id).round.clip, undefined);
+  assert.deepEqual(g.view(game, "player", ann.id).round.countries, ["Italien", "Schweden", "USA"]);
+});
+
+test("the country can only be asked about songs from the database", () => {
+  const game = g.newGame();
+  const wanted = { blue: "country", green: "artist", yellow: "decade", red: "title" };
+  assert.throws(() => g.setCategories(game, wanted), /nur mit Songs aus der App/);
+  g.setSource(game, "app");
+  g.setCategories(game, wanted);
+  g.setSource(game, "cards");
+  assert.equal(new Set(Object.values(game.categories)).size, 4);
+  assert.ok(!Object.values(game.categories).includes("country"));
+  assert.throws(() => g.setSource(game, "radio"), g.GameError);
+});

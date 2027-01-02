@@ -1,4 +1,4 @@
-import { CATEGORIES, COLORS, FIRST_YEAR, IDLE_MINUTES, decades } from "/categories.js";
+import { CATEGORIES, COLORS, FIRST_YEAR, IDLE_MINUTES, askable, decades } from "/categories.js";
 import qrcode from "/qrcode.mjs";
 import { animate, replay, restart } from "/animations.js";
 
@@ -36,12 +36,17 @@ let deadline = null;
 let drafts = { code: linkCode };          // what is typed but not sent yet
 let changing = false;                      // player reopened an already sent answer
 let finalTab = "ranking";                   // after the game: "ranking" or the own "board"
-let stopMusic = false;
+let stopMusic = false;                     // master skipped a turn while Spotify plays it
 const MODE_NAMES = { classic: "Klassisch", points: "Punkte" };
 const MODE_RULES = {
   classic: "Bingos zählen vor richtigen Antworten, danach die längste Serie.",
   points: "Bingo 3 Punkte, richtige Antwort 1 Punkt, längste Serie (ab 2 in Folge) 3 Punkte.",
-};                     // master skipped a turn while Spotify plays it
+};
+const SOURCE_NAMES = { app: "Aus der App", cards: "Hitster-Karten" };
+const SOURCE_RULES = {
+  app: "Beatgrid wählt die Songs aus und spielt von jedem 30 Sekunden auf diesem Gerät. Die Auflösung kommt von selbst, du kannst also mitraten.",
+  cards: "Du scannst Karten mit der Hitster-App und gibst nach jeder Runde ein, was auf der Karte steht.",
+};
 let color = store.get("color");            // master's choice for the next turn
 let seconds = store.get("seconds") ?? "60";
 
@@ -65,6 +70,7 @@ function connect() {
     lastHeard = Date.now();
     if (data === "pong") return;
     const m = JSON.parse(data);
+    if (m.t === "error") wantsMusic = false;
     if (m.t === "error" || m.t === "notice") return toast(m.message);
     if (m.t === "ranking") { ranking = m.ranking; if (sheet.open) showMenu(); return; }
     if (m.t === "joined") {
@@ -99,6 +105,7 @@ function leave() {
   document.getElementById("skipped").close();
   document.getElementById("finale").close();
   question.close("");
+  playClip(null);
   if (role === "player") store.set("playerId", null);
   entry();
 }
@@ -161,11 +168,57 @@ function receive(next) {
     location.href = deckUrl("stop"); // the scanner page pauses Spotify and comes back
     return;
   }
+  if (newStep && next.phase === "open") renewed = false;
+  playClip(next.round?.clip ?? null);
   const card = scannedCard;
   scannedCard = null; // a card counts only for the turn it was scanned in
   if (card && next.phase === "idle") send("start", { color, card, seconds: Number(seconds) });
   render();
   if (newStep) window.scrollTo(0, 0);
+}
+
+// ---------- songs from the database: the master's device plays them ----------
+const player = new Audio();
+let clip = null;          // the address being played
+let wantsMusic = false;   // started on this device, so it may play; another tab of the master stays quiet
+let renewed = false;      // a new address was already asked for in this turn
+// Phones only let a page play what a tap has started, but the song comes a moment after it.
+// A tap that plays a tenth of a second of silence unlocks the player for the songs that follow.
+const SILENCE = "data:audio/wav;base64," + btoa("RIFF\x44\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x20\x03\0\0" + "\x80".repeat(800));
+function unlockMusic() {
+  wantsMusic = true;
+  if (clip) return;
+  player.src = SILENCE;
+  player.play().catch(() => {});
+}
+function playClip(next) {
+  if (next === clip) return;
+  clip = next;
+  if (!clip) { wantsMusic = false; return player.pause(); }
+  player.src = clip;
+  if (wantsMusic) startMusic();
+}
+function startMusic() {
+  // What the lock screen shows must not give the song away.
+  if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: "Welcher Song ist das?", artist: "Beatgrid" });
+  player.play().catch((error) => { if (error.name === "NotAllowedError") toast("Tippe auf „Abspielen“, um den Song zu starten."); });
+}
+for (const event of ["play", "pause", "ended"]) player.addEventListener(event, () => { if (state && clip) render(); });
+player.addEventListener("timeupdate", () => {
+  const bar = document.getElementById("clipbar");
+  if (bar && clip) bar.value = player.currentTime;
+});
+player.addEventListener("error", () => {
+  if (!clip) return;
+  if (renewed) return toast("Der Song lässt sich nicht abspielen. Überspring die Runde.");
+  renewed = true;
+  send("clip");
+});
+function musicPanel() {
+  if (!state.round?.clip) return "";
+  const length = Number.isFinite(player.duration) ? player.duration : 30;
+  return `<div class="panel music"><progress id="clipbar" max="${length}" value="${player.currentTime}" aria-label="Fortschritt des Songs"></progress>
+    <div class="pair"><button data-do="play">${player.paused ? "Abspielen" : "Pause"}</button><button data-do="replay">Von vorn</button></div></div>`;
 }
 
 let toastTimer;
@@ -283,9 +336,15 @@ const LISTS = {
     current: String(drafts.answer),
     pick: (d) => { drafts.answer = d; render(); },
   }),
+  country: () => ({
+    title: "Herkunftsland",
+    options: state.round.countries.map((name) => [name, name]),
+    current: drafts.answer,
+    pick: (name) => { drafts.answer = name; render(); },
+  }),
   category: ({ color: c }) => ({
     title: `Kategorie für ${COLOR_NAMES[c]}`,
-    options: Object.entries(CATEGORIES).map(([k, v]) => [k, v.label]),
+    options: Object.entries(CATEGORIES).filter(([k]) => askable(k, state.source)).map(([k, v]) => [k, v.label]),
     current: state.categories[c],
     pick: (key) => {
       // Choosing a category that another color already has swaps the two.
@@ -377,7 +436,15 @@ function songPanel() {
   if (!s?.title && !s?.artist && !s?.year) return "";
   // A music card in the color of the category: artist on top, the year large, the title below.
   const line = (cls, value) => `<p class="${cls}">${esc(value || "")}</p>`;
-  return `<div class="songcard ${state.round.color}">${line("artist", s.artist)}${line("year", s.year)}${line("title", s.title)}</div>`;
+  const card = `<div class="songcard ${state.round.color}">${line("artist", s.artist)}${line("year", s.year)}${line("title", s.title)}</div>`;
+  const { category } = state.round;
+  const fact = { country: s.countries?.join(" oder "), group: s.type }[category];
+  return card + (fact ? `<p class="fact">${CATEGORIES[category].label}: <strong>${esc(fact)}</strong></p>` : "");
+}
+// Only for songs from the database, and below everything that matters during the turn.
+function spotifyLink() {
+  const url = state.round?.song?.spotify;
+  return url ? `<a class="button" href="${esc(url)}" target="_blank" rel="noopener">In Spotify anhören</a>` : "";
 }
 
 function bingoPanel() {
@@ -398,6 +465,10 @@ function answerForm() {
   if (cat.input === "decade") {
     const chosen = drafts.answer ? `${drafts.answer}er` : "Jahrzehnt wählen";
     return `<form class="panel" data-do="answer"><h2>${cat.ask}</h2>${select("decade", chosen, "Jahrzehnt")}
+      <input type="hidden" name="answer" value="${esc(drafts.answer)}"><button class="main" ${drafts.answer ? "" : "disabled"}>Antwort einloggen</button></form>`;
+  }
+  if (cat.input === "country") {
+    return `<form class="panel" data-do="answer"><h2>${cat.ask}</h2>${select("country", drafts.answer || "Land wählen", "Herkunftsland")}
       <input type="hidden" name="answer" value="${esc(drafts.answer)}"><button class="main" ${drafts.answer ? "" : "disabled"}>Antwort einloggen</button></form>`;
   }
   if (cat.input === "year") {
@@ -494,7 +565,7 @@ function entry() {
 }
 function entryScreen() {
   if (role === "host" && cloud) {
-    return `<h1>Beatgrid</h1><div class="panel"><h2>Spiel leiten</h2><p>Zum Abspielen brauchst du Hitster-Karten und die Hitster-App. Deine Gäste brauchen nur ihr Handy.</p>
+    return `<h1>Beatgrid</h1><div class="panel"><h2>Spiel leiten</h2><p>Die Songs spielt Beatgrid auf deinem Gerät ab, oder du nimmst Hitster-Karten und die Hitster-App. Deine Gäste brauchen nur ihr Handy.</p>
       <button class="main" data-do="create">Neues Spiel erstellen</button></div><a class="button" href="/">Lieber einem Spiel beitreten</a>`;
   }
   if (role === "host") {
@@ -517,7 +588,7 @@ function playerScreen() {
     <p class="quiet">Das ist dein Board:</p>${board()}${legend()}`;
   if (phase === "open") return `<h1>Der nächste Song läuft. Hör zu und rate mit.</h1>${tag()}<canvas class="record" data-anim="play" width="880" height="680" aria-hidden="true"></canvas>${answerForm()}`;
   if (phase === "locked") return `<h1>Keine Antworten mehr</h1>${tag()}<p>Gleich kommt die Auflösung.</p>${me.answer !== null ? `<p>Deine Antwort: <strong>${esc(me.answer)}</strong></p>` : ""}${board()}`;
-  if (phase === "reveal") return `${tag()}${songPanel()}${resultPanel()}${board()}${legend()}`;
+  if (phase === "reveal") return `${tag()}${songPanel()}${resultPanel()}${board()}${legend()}${spotifyLink()}`;
   if (phase === "ended") return `<h1>Endergebnis</h1>${finalPanel()}`;
   return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Macht euch bereit!"}</h1>${bingoPanel()}<p>Warte auf den nächsten Song…</p>${board()}
     <p class="quiet">${plural(me.hits, "richtige Antwort", "richtige Antworten")}${me.streak > 1 ? `, ${me.streak} in Folge` : ""}</p>${legend()}`;
@@ -531,6 +602,8 @@ function hostScreen() {
     if (!me) return `<h1>Spiel leiten</h1><form class="panel" data-do="name">${field("name", "Dein Name", `maxlength="20" required`)}<button class="main">Weiter</button></form>`;
     return `<h1>Spieler einladen</h1>
       <div class="panel"><p>Spielcode</p><p class="joincode">${state.code}</p>${qr(joinUrl())}<p class="url">${esc(state.url)}</p></div>
+      ${state.songs ? `<div class="panel"><h2>Musik</h2><div class="tabs">${Object.entries(SOURCE_NAMES).map(([k, label]) => `<button data-do="source" data-source="${k}" aria-pressed="${state.source === k}">${label}</button>`).join("")}</div>
+        <p class="quiet">${SOURCE_RULES[state.source]}</p></div>` : ""}
       <div class="panel"><h2>Kategorien</h2>${COLORS.map((c) => `<div class="catrow ${c}"><span>${SHAPES[c]}</span>${select("category", CATEGORIES[state.categories[c]].label, COLOR_NAMES[c], `data-color="${c}"`)}</div>`).join("")}</div>
       <div class="panel"><h2>Spielmodus</h2><div class="tabs">${Object.entries(MODE_NAMES).map(([k, label]) => `<button data-do="mode" data-mode="${k}" aria-pressed="${state.mode === k}">${label}</button>`).join("")}</div>
         <p class="quiet">${MODE_RULES[state.mode]}</p></div>
@@ -546,19 +619,22 @@ function hostScreen() {
         <div class="field"><span>Zeit zum Antworten</span>${select("seconds", timeLabel(seconds), "Zeit zum Antworten")}</div>
         ${state.deck ? `<button class="main" data-do="scan" ${color ? "" : "disabled"}>Karte scannen</button>
         <button data-do="noscan" ${color ? "" : "disabled"}>Ohne Scannen starten</button>`
+    : state.source === "app" ? `<button class="main" data-do="noscan" ${color ? "" : "disabled"}>Runde starten</button>`
     : `<p>Starte hier die Runde und scanne dann eine Karte mit der Hitster-App, um den Song abzuspielen.</p>
         <button class="main" data-do="noscan" ${color ? "" : "disabled"}>Runde starten</button>`}</div>
       <p class="quiet">Code ${state.code}, ${state.online} von ${state.players} verbunden</p>
       ${music}`;
-  if (phase === "open") return `<h1>Der Song läuft</h1>${tag()}
+  if (phase === "open") return `<h1>Der Song läuft</h1>${tag()}${musicPanel()}
       <div class="panel"><h2>${state.answered} von ${state.players} haben geantwortet</h2><button class="main" data-do="lock">Antworten schließen</button>${music}${SKIP_BUTTON}</div>${answerForm()}`;
+  if (phase === "locked" && state.round.drawn) return `<h1>Keine Antworten mehr</h1>${tag()}${musicPanel()}
+      <div class="panel"><button class="main" data-do="solve">Für alle auflösen</button>${SKIP_BUTTON}</div>${me.answer !== null ? `<p>Deine Antwort: <strong>${esc(me.answer)}</strong></p>` : ""}`;
   if (phase === "locked") return `<h1>Prüf die Karte</h1>${tag()}<form class="panel" data-do="reveal">
       <p>${state.round.song ? "Korrigiere, was von der gedruckten Karte abweicht." : state.deck ? "Diese Karte ist nicht in der Liste. Gib ein, was auf der Karte steht." : "Gib ein, was auf der Karte steht. Nach der Auflösung sehen es alle."}</p>
       ${field("title", "Songtitel", needed("title"))}${field("artist", "Interpret", needed("artist"))}
       ${field("year", "Jahr", `inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${CATEGORIES[state.round.category].check === "year" ? "required" : ""}`)}
       <button class="main">Für alle auflösen</button></form>${SKIP_BUTTON}`;
   if (phase === "reveal") return `${tag()}${songPanel()}
-      ${waitingPanel()}${resultPanel()}${board()}${legend()}`;
+      ${waitingPanel()}${resultPanel()}${board()}${legend()}${musicPanel()}${spotifyLink()}`;
   return `<h1>Endergebnis</h1>${finalPanel()}<button class="main" data-do="reset">Neues Spiel</button>`;
 }
 
@@ -610,7 +686,14 @@ const clicks = {
     store.set("hostKey", made.hostKey);
     connect();
   },
-  noscan: () => send("start", { color, seconds: Number(seconds) }),
+  noscan: () => {
+    if (state.source === "app") unlockMusic();
+    send("start", { color, seconds: Number(seconds) });
+  },
+  source: (d) => send("source", { source: d.source }),
+  play: () => { if (player.paused) { wantsMusic = true; startMusic(); } else player.pause(); },
+  replay: () => { player.currentTime = 0; wantsMusic = true; startMusic(); },
+  solve: () => send("reveal"),
   begin: () => send("begin"),
   menu: () => {
     ranking = [];
@@ -636,7 +719,7 @@ const clicks = {
   },
   lock: () => send("lock"),
   // The Hitster app can't be stopped from here, so in that case the question says so.
-  skip: () => ask("Runde überspringen?", `Die Antworten werden nicht gewertet.${state.deck ? "" : " Halte den Song in der Hitster-App an."}`, "Überspringen", () => {
+  skip: () => ask("Runde überspringen?", `Die Antworten werden nicht gewertet.${state.deck || state.round.drawn ? "" : " Halte den Song in der Hitster-App an."}`, "Überspringen", () => {
     stopMusic = Boolean(state.deck) && ws?.readyState === WebSocket.OPEN;
     send("skip");
   }),

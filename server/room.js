@@ -22,9 +22,10 @@ export class Room {
   // send(client, message), changed() after every change to the game,
   // remember(client) when its role or player changed, info(client) for extra fields in its view,
   // seen(client) is when its page last reported, restart() returns the game that follows a reset,
+  // songs: { draw(played), clip(source) } if there is a song database; both take a moment.
   // close(message) deletes the game if that is possible here. A minute is shorter in tests.
-  constructor({ game, hostKey, send, changed, remember = () => {}, info, seen, online = () => true, findCard = () => null, restart = rules.newGame, close = null, minute = 60_000 }) {
-    Object.assign(this, { game, hostKey, send, changed, remember, info, seen, online, findCard, restart, close, minute });
+  constructor({ game, hostKey, send, changed, remember = () => {}, info, seen, online = () => true, findCard = () => null, songs = null, restart = rules.newGame, close = null, minute = 60_000 }) {
+    Object.assign(this, { game, hostKey, send, changed, remember, info, seen, online, findCard, songs, restart, close, minute });
   }
 
   add(client) { this.clients.add(client); }
@@ -38,7 +39,13 @@ export class Room {
     this.sendCounts();
   }
 
+  // Returns a promise if the answer takes a moment.
   receive(client, raw) {
+    const failed = (error) => {
+      if (error instanceof rules.GameError) return this.send(client, { t: "error", message: error.message });
+      if (!(error instanceof SyntaxError)) console.error(error);
+      this.send(client, { t: "error", message: "Das hat nicht geklappt. Versuch es noch einmal." });
+    };
     try {
       const m = JSON.parse(raw);
       if (!client.role) {
@@ -65,15 +72,32 @@ export class Room {
       }
       if (client.role === "host" && Object.hasOwn(hostActions, m.t)) {
         this.masterActed();
-        hostActions[m.t](this, m);
-        this.changed();
-        this.sendAll(client);
+        const done = () => { this.changed(); this.sendAll(client); };
+        const later = hostActions[m.t](this, m);
+        return later ? later.then(done).catch(failed) : done();
       }
-    } catch (error) {
-      if (error instanceof rules.GameError) return this.send(client, { t: "error", message: error.message });
-      if (!(error instanceof SyntaxError)) console.error(error);
-      this.send(client, { t: "error", message: "Das hat nicht geklappt. Versuch es noch einmal." });
-    }
+    } catch (error) { failed(error); }
+  }
+
+  // Draws a song and starts the turn with it, unless something else happened in the meantime.
+  async drawAndStart({ color, seconds }) {
+    const { game } = this;
+    rules.checkStart(game, color);
+    if (this.drawing === game) return; // tapped twice
+    this.drawing = game;
+    try {
+      const drawn = await this.songs.draw(game.played ?? []);
+      if (this.game === game && game.phase === "idle") rules.startRound(game, { color, seconds, drawn });
+    } finally { if (this.drawing === game) this.drawing = null; }
+  }
+
+  // The address of a clip runs out, for example when the master's page is opened again later.
+  async renewClip() {
+    const { round } = this.game;
+    if (!round?.drawn) return;
+    const clip = await this.songs.clip(round.source);
+    if (!clip) throw new rules.GameError("Der Song lässt sich gerade nicht abspielen. Überspring die Runde.");
+    round.clip = `${clip}#${Date.now()}`; // Deezer may repeat an address; the page must load it again anyway
   }
 
   // ---------- players who leave, are removed or stay away ----------
@@ -223,6 +247,10 @@ const hostActions = {
   categories: (room, m) => rules.setCategories(room.game, m.categories),
   idle: (room, m) => rules.setIdleMinutes(room.game, m.minutes),
   mode: (room, m) => rules.setMode(room.game, m.mode),
+  source: (room, m) => {
+    if (m.source === "app" && !room.songs) throw new rules.GameError("Hier gibt es keine Songliste.");
+    rules.setSource(room.game, m.source);
+  },
   // By name, because a player's id is the secret for coming back. Someone who just left is skipped.
   kick: (room, m) => {
     const names = new Set(Array.isArray(m.names) ? m.names : []);
@@ -232,15 +260,17 @@ const hostActions = {
   },
   close: (room) => room.close?.("Die Spielleitung hat das Spiel geschlossen."),
   begin: (room) => rules.begin(room.game),
-  start: (room, m) => rules.startRound(room.game, { color: m.color, card: room.findCard(m.card), seconds: m.seconds }),
+  clip: (room) => room.renewClip(),
+  start: (room, m) => (room.game.source === "app" && room.songs) ? room.drawAndStart(m) : rules.startRound(room.game, { color: m.color, card: room.findCard(m.card), seconds: m.seconds }),
   lock: (room) => rules.lock(room.game),
   reveal: (room, m) => rules.reveal(room.game, m.song),
   finish: (room) => rules.finishTurn(room.game),
   skip: (room) => rules.skip(room.game),
   end: (room) => rules.end(room.game),
   reset: (room) => {
-    const { categories, idleMinutes, mode } = room.game;
-    room.game = { ...room.restart(), categories, idleMinutes: idleMinutes ?? 5, mode: mode ?? "classic" };
+    // Songs already played stay out of the next game too.
+    const { categories, idleMinutes, mode, source, played } = room.game;
+    room.game = { ...room.restart(), categories, idleMinutes: idleMinutes ?? 5, mode: mode ?? "classic", source: source ?? "cards", played: played ?? [] };
     room.clients.forEach((c) => {
       c.playerId = null;
       if (c.role !== "host") { c.role = null; room.send(c, { t: "gone" }); }

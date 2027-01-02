@@ -1,12 +1,14 @@
 // Plays two games at once against the cloud version, running locally in Cloudflare's own runtime.
 // Run: node test/cloud.js
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import assert from "node:assert/strict";
 import WebSocket from "ws";
+import { toSql } from "../scripts/songs.js";
 
 const PORT = 8789, ORIGIN = `http://127.0.0.1:${PORT}`;
 const dir = mkdtempSync(join(tmpdir(), "beatgrid-cloud-"));
@@ -49,7 +51,29 @@ async function until(check, what) {
 }
 const create = (origin = ORIGIN) => fetch(ORIGIN + "/api/games", { method: "POST", headers: { origin } });
 
-let server = await boot();
+// A song list of four, and a stand-in for Deezer: song 2 is only found by its ISRC, song 3 has no clip.
+const country = { 1: "USA", 2: "Schweden", 3: "Italien", 4: "USA" };
+const ids = Object.keys(country), isrc = (id) => `DEAX1050000${id}`;
+function fillSongs() {
+  writeFileSync(join(dir, "songs.sql"), toSql({
+    tracks: ids.map((id) => ({ track_id: id, songname: `Song ${id}`, jahr_erstveroeffentlichung: `200${id}`, isrc: isrc(id), deezer_id: `10${id}`, spotify_url: "" })),
+    artists: ids.map((id) => ({ artist_id: `A${id}`, name: `Artist ${id}`, artist_type: "Solo", herkunftsland: country[id] })),
+    track_artists: [...ids.map((id) => ({ track_id: id, artist_id: `A${id}`, rolle: "primary" })), { track_id: "1", artist_id: "A3", rolle: "featured" }],
+  }));
+  for (const args of [["migrations", "apply", "songs"], ["execute", "songs", "--yes", "--file", join(dir, "songs.sql")]]) {
+    const run = spawnSync(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "d1", ...args, "--local", "--persist-to", dir], { encoding: "utf8", env: { ...process.env, CI: "1" } });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+  }
+}
+const deezer = createServer((req, res) => {
+  const id = { "/track/101": 1, [`/track/isrc:${isrc(2)}`]: 2, "/track/104": 4 }[req.url];
+  res.end(JSON.stringify(id ? { preview: `https://cdnt-preview.dzcdn.net/${id}.mp3` } : { error: { code: 800 } }));
+}).listen(0, "127.0.0.1");
+await once(deezer, "listening");
+
+fillSongs();
+const DEEZER = ["--var", `DEEZER:http://127.0.0.1:${deezer.address().port}`];
+let server = await boot(...DEEZER);
 async function run() {
   for (const path of ["/", "/host", "/screen", "/qrcode.mjs"]) {
     const res = await fetch(ORIGIN + path);
@@ -75,6 +99,8 @@ async function run() {
   console.log("149 joined in", Math.round(performance.now() - t), "ms");
   const extra = await open(one.code, { t: "join", code: one.code, name: "Too many" });
   await until(() => extra.errors.some((e) => /voll/.test(e)), "151st refused");
+  assert.equal(host.state.source, "app");
+  send(host, "source", { source: "cards" });
   send(crowd[0], "begin");
   send(host, "begin");
   const all = [host, ...crowd];
@@ -118,7 +144,7 @@ async function run() {
   await pause(500);
   const marks = crowd[5].state.me.marks.length;
   await stop(server);
-  server = await boot();
+  server = await boot(...DEEZER);
   const back = await open(one.code, { t: "resume", id: crowd[5].id });
   await until(() => back.state?.me, "resume");
   assert.equal(back.state.me.marks.length, marks);
@@ -132,6 +158,8 @@ async function run() {
   assert.equal(host2.state.code, one.code);
   assert.equal(host2.state.players, 0);
 
+  const other2 = await open(two.code, { t: "host", key: two.hostKey }); // before the limits below are used up
+  await until(() => other2.state, "other master back");
   const wrong = one.code === "000000" || two.code === "000000" ? "111111" : "000000";
   for (let i = 0; i < 20; i++) assert.match((await open(wrong, null).then(async (c) => { await until(() => c.gone, "gone"); return c; })).gone, /kein Spiel/);
   const blocked = await open(one.code, null);
@@ -141,6 +169,32 @@ async function run() {
   for (let i = 0; i < 12; i++) made.push((await create()).status);
   assert.equal(made.at(-1), 429);
   console.log("wrong codes and mass starts are stopped");
+
+  // Songs from the database: five turns with three playable songs, so one comes again.
+  send(other2, "categories", { categories: { blue: "country", green: "title", yellow: "decade", red: "group" } });
+  send(other2, "begin");
+  await until(() => other2.state.phase === "idle", "begin with the song list");
+  const played = [];
+  for (let i = 0; i < 5; i++) {
+    send(other2, "start", { color: "blue" });
+    await until(() => other2.state.phase === "open", "song drawn");
+    const id = other2.state.round.clip.match(/(\d)\.mp3$/)[1];
+    assert.ok(!JSON.stringify(other2.state).includes("Artist"), "the master doesn't see the solution");
+    assert.deepEqual(other2.state.round.countries, ["Italien", "Schweden", "USA"]);
+    send(other2, "answer", { value: "USA" });
+    send(other2, "lock");
+    send(other2, "reveal");
+    await until(() => other2.state.phase === "reveal", "solution");
+    assert.equal(other2.state.round.song.title, `Song ${id}`);
+    assert.equal(other2.state.round.song.artist, id === "1" ? "Artist 1 feat. Artist 3" : `Artist ${id}`);
+    assert.equal(other2.state.me.correct, country[id] === "USA");
+    send(other2, "finish");
+    await until(() => other2.state.phase === "idle", "finish");
+    played.push(id);
+  }
+  assert.deepEqual([...new Set(played.slice(0, 3))].sort(), ["1", "2", "4"], "no song twice before all were played");
+  assert.notEqual(played[2], played[3]);
+  console.log("songs from the database are drawn, played and solved:", played.join(" "));
 
   // Leaving, removing and dropping out, with a "minute" of 0.4 seconds.
   await stop(server);
@@ -173,5 +227,6 @@ async function run() {
 let code = 0;
 try { await run(); console.log("OK"); } catch (e) { console.error("FAILED", e, "\n", log.slice(-2500)); code = 1; }
 await stop(server).catch(() => {});
+deezer.close();
 rmSync(dir, { recursive: true, force: true });
 process.exit(code);

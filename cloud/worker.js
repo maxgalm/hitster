@@ -3,6 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { newCode, newGame } from "../server/game.js";
 import { Room, newHostKey } from "../server/room.js";
+import { drawSong, findClip } from "./songs.js";
 
 const KEEP = 24 * 3600 * 1000;    // games are deleted this long after the last action
 const AWAY = 75_000;              // pages report every 30 seconds while they are open
@@ -85,7 +86,11 @@ export class Game extends DurableObject {
       seen, online: (client) => Date.now() - seen(client) < AWAY,
       close: (message) => this.delete(message),
       minute: Number(this.env.MINUTE) || undefined, // only set by the tests
-      info: ({ role }) => (role === "player" ? {} : { url: this.origin }),
+      info: ({ role }) => (role === "player" ? {} : { url: this.origin, songs: Boolean(this.env.SONGS) }),
+      songs: this.env.SONGS && { // DEEZER is only set by the tests
+        draw: (played) => drawSong(this.env.SONGS, played, this.env.DEEZER),
+        clip: (source) => findClip(source, this.env.DEEZER),
+      },
       changed: () => this.changed(),
     });
     // After a pause the object starts anew, while the connections stayed open.
@@ -101,7 +106,8 @@ export class Game extends DurableObject {
   async create(code, origin) {
     if (this.room) return null;
     const hostKey = newHostKey();
-    const saved = { game: newGame(code), hostKey, origin, usedAt: Date.now() };
+    const game = { ...newGame(code), source: this.env.SONGS ? "app" : "cards" };
+    const saved = { game, hostKey, origin, usedAt: Date.now() };
     this.open(saved);
     this.ctx.storage.put("saved", saved);
     this.schedule();
@@ -119,7 +125,7 @@ export class Game extends DurableObject {
   }
 
   webSocketMessage(ws, message) {
-    if (this.room && typeof message === "string" && message.length <= 4096) this.room.receive(ws.client, message);
+    if (this.room && typeof message === "string" && message.length <= 4096) return this.room.receive(ws.client, message);
   }
   webSocketClose(ws) { this.room?.leave(ws.client); }
   webSocketError(ws) { this.room?.leave(ws.client); }
