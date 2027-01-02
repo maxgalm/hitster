@@ -100,7 +100,7 @@ account by name and email under **User Management** in the Spotify dashboard. Pl
 
 These steps are for the master.
 
-1. Pick a category, or tap **Zufällig wählen**. Set a time limit if you want one.
+1. Pick a category, or tap **Zufällig wählen**. The time to answer is 60 seconds unless you change it.
 2. Tap **Karte scannen** and hold the card's QR code in front of the camera. The song starts and your phone
    returns to the game. The first time, connect Spotify and allow the camera.
 3. Send your own guess if you are playing along. Don't look at Spotify or the lock screen: they show the title.
@@ -115,11 +115,11 @@ These steps are for the master.
 The menu button **☰** at the top right holds everything besides the current turn.
 
 - **Spieler einladen:** shows the QR code and the game code, so latecomers can join. Players have this entry too.
-- **Rangliste:** during the game, the menu shows it at the top. It counts finished turns.
+- **Rangliste:** during the game, open the menu and choose **Rangliste**. It counts finished turns.
 - **Spieler entfernen:** open the menu and choose **Spieler entfernen**. Tap **Entfernen** next to a name, or tick several
   names and tap **Ausgewählte entfernen**. Before the start you can also tap a name in the player list.
   Their boards are deleted. They could join again with the code, but get a new board.
-- **Inactive players** drop out after 5, 10 or 15 minutes; choose this before you start. Inactive means that Beatgrid is closed
+- **Inactive players** drop out after 5 minutes, or 10 or 15 if you choose so before you start. Inactive means that Beatgrid is closed
   or the phone is locked. Just not answering doesn't count. Waiting for the start doesn't count either, and when you
   do nothing for more than three minutes, the clock stops until you continue. The master never drops out.
 

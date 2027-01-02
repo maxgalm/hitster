@@ -231,7 +231,7 @@ const hostActions = {
   end: (room) => rules.end(room.game),
   reset: (room) => {
     const { categories, idleMinutes } = room.game;
-    room.game = { ...room.restart(), categories, idleMinutes: idleMinutes ?? 10 };
+    room.game = { ...room.restart(), categories, idleMinutes: idleMinutes ?? 5 };
     room.clients.forEach((c) => {
       c.playerId = null;
       if (c.role !== "host") { c.role = null; room.send(c, { t: "gone" }); }

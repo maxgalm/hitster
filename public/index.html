@@ -15,8 +15,9 @@
 </head>
 <body data-cloud>
   <main id="app"><p class="quiet">Verbinde…</p></main>
-  <dialog id="sheet" aria-label="Menü"></dialog>
-  <dialog id="question" aria-labelledby="questionTitle" aria-describedby="questionText">
+  <dialog id="sheet" aria-label="Menü" tabindex="-1"></dialog>
+  <dialog id="choice" tabindex="-1"></dialog>
+  <dialog id="question" tabindex="-1" aria-labelledby="questionTitle" aria-describedby="questionText">
     <form method="dialog">
       <h2 id="questionTitle"></h2>
       <p id="questionText" class="quiet"></p>

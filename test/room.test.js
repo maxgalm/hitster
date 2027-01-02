@@ -89,16 +89,16 @@ test("everyone may see the leaderboard, without the secret player ids", () => {
 
 test("the time until inactive players drop out is 5, 10 or 15 minutes and fixed at the start", () => {
   const { room, say, host, players: [ann], last } = setup();
-  assert.equal(last(host, "state").state.idleMinutes, 10);
-  say(host, "idle", { minutes: 5 });
+  assert.equal(last(host, "state").state.idleMinutes, 5);
+  say(host, "idle", { minutes: 10 });
   say(host, "idle", { minutes: 7 });
   say(ann, "idle", { minutes: 15 });
-  assert.equal(room.game.idleMinutes, 5);
+  assert.equal(room.game.idleMinutes, 10);
   say(host, "begin");
   say(host, "idle", { minutes: 15 });
-  assert.equal(room.game.idleMinutes, 5);
+  assert.equal(room.game.idleMinutes, 10);
   say(host, "reset");
-  assert.equal(room.game.idleMinutes, 5);
+  assert.equal(room.game.idleMinutes, 10);
 });
 
 for (const minutes of [5, 10, 15]) test(`absent players drop out after ${minutes} minutes, present ones and the master stay`, () => {

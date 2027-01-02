@@ -7,7 +7,7 @@ import { cardId, spotifyTrack } from "./card-id.js";
 const $ = (id) => document.getElementById(id);
 const say = (text) => { $("message").textContent = text; };
 const show = (id, yes) => { $(id).hidden = !yes; };
-let sets, back = null, mode = "scan", stream = null, scanning = false;
+let sets, back = null, mode = "scan", stream = null, scanning = false, device = "";
 
 function returnUrl(raw) {
   try {
@@ -68,7 +68,7 @@ async function found(text) {
       track = await spotify.findTrack(card);
       if (!track) throw new spotify.SpotifyError("Spotify hat diesen Song nicht. Scanne eine andere Karte.");
     }
-    await spotify.play(track, $("device").value);
+    await spotify.play(track, device);
     say("Läuft. Zurück zum Spiel…");
     if (back) location.href = `${back}#${new URLSearchParams({ card: id })}`;
   } catch (error) { problem(error); }
@@ -91,8 +91,20 @@ function refreshButtons() {
 async function listDevices() {
   const list = await spotify.devices();
   const wanted = localStorage.getItem("device");
-  $("device").replaceChildren(...list.map((d) => new Option(d.name, d.id, false, d.id === wanted || (d.is_active && !list.some((x) => x.id === wanted)))));
-  if (!list.length) $("device").append(new Option("Kein Player gefunden", ""));
+  const chosen = list.find((d) => d.id === wanted) ?? list.find((d) => d.is_active) ?? list[0];
+  device = chosen?.id ?? "";
+  $("device").replaceChildren(...list.map((d) => {
+    const button = document.createElement("button");
+    button.textContent = d.name;
+    button.setAttribute("aria-pressed", d.id === device);
+    button.onclick = () => {
+      device = d.id;
+      localStorage.setItem("device", d.id);
+      for (const other of $("device").children) other.setAttribute("aria-pressed", other === button);
+    };
+    return button;
+  }));
+  if (!list.length) $("device").textContent = "Kein Player gefunden";
   return list.length;
 }
 const NO_PLAYER = "Kein Spotify-Player gefunden. Öffne die Spotify-App, spiel kurz irgendeinen Song an und komm dann zurück.";
@@ -102,10 +114,9 @@ $("connect").onclick = guarded(() => spotify.signIn());
 $("switch").onclick = guarded(() => { stopCamera(); return spotify.signIn(true); });
 $("scan").onclick = guarded(startCamera);
 $("refresh").onclick = guarded(async () => say(await listDevices() ? "Liste aktualisiert." : NO_PLAYER));
-$("device").onchange = () => localStorage.setItem("device", $("device").value);
-$("pause").onclick = guarded(() => spotify.pause($("device").value));
-$("resume").onclick = guarded(() => spotify.resume($("device").value));
-$("restart").onclick = guarded(() => spotify.restart($("device").value));
+$("pause").onclick = guarded(() => spotify.pause(device));
+$("resume").onclick = guarded(() => spotify.resume(device));
+$("restart").onclick = guarded(() => spotify.restart(device));
 window.addEventListener("pagehide", stopCamera);
 
 try {

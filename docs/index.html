@@ -16,7 +16,8 @@
     <button id="connect" class="main" hidden>Spotify verbinden</button>
     <button id="scan" class="main" hidden>Noch einmal scannen</button>
     <div id="controls" hidden>
-      <label>Abspielen auf<select id="device"></select></label>
+      <p id="playOn">Abspielen auf</p>
+      <div id="device" role="group" aria-labelledby="playOn"></div>
       <button id="refresh">Liste aktualisieren</button>
       <button id="switch">Anderes Spotify-Konto verwenden</button>
       <a class="button" href="spotify:">Spotify-App öffnen</a>

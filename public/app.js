@@ -35,7 +35,7 @@ let deadline = null;
 let drafts = { code: linkCode };          // what is typed but not sent yet
 let changing = false;                      // player reopened an already sent answer
 let color = store.get("color");            // master's choice for the next turn
-let seconds = store.get("seconds") ?? "0";
+let seconds = store.get("seconds") ?? "60";
 
 // ---------- connection ----------
 let ws = null, retry = 0, retryTimer, lastHeard = 0;
@@ -87,6 +87,7 @@ function leave() {
   old?.close();
   document.getElementById("offline").hidden = true;
   sheet.close();
+  choice.close();
   question.close("");
   if (role === "player") store.set("playerId", null);
   entry();
@@ -117,6 +118,7 @@ function receive(next) {
   const closeSheet = sheet.open && newStep && next.phase !== "idle";
   const newRanking = sheet.open && !closeSheet && (newStep || state.players !== next.players);
   if (closeSheet) sheet.close();
+  if (newStep) choice.close();
   if (newRanking) send("ranking");
   if (newStep) { drafts = {}; changing = false; }
   state = next;
@@ -145,18 +147,20 @@ function toast(text) {
 // ---------- menu with the leaderboard, on a sheet from below ----------
 const sheet = document.getElementById("sheet");
 sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); }); // beside the sheet
-// The current ranking, and below it what can be done besides playing the turn. The red entry comes last.
+// First what can be done besides playing the turn, each on its own page. The red entry comes last.
 let ranking = [];
-let menuPage = "menu"; // or "players", where the master removes them, or "invite"
+let menuPage = "menu"; // or "ranking", "invite", or "players", where the master removes them
 const picked = new Set(); // names ticked there
 const isRunning = () => state.phase !== "lobby" && state.phase !== "ended";
 function showMenu() {
   const { phase, turn } = state;
   const running = isRunning();
   const host = role === "host";
+  if (menuPage === "ranking") return drawSheet(rankingPage());
   if (menuPage === "players") return drawSheet(playersPage());
   if (menuPage === "invite") return drawSheet(invitePage());
   const items = [
+    running && `<button data-do="ranking">Rangliste</button>`,
     phase !== "ended" && `<button data-do="invite">Spieler einladen</button>`,
     host && phase !== "ended" && `<button data-do="players">Spieler entfernen</button>`,
     host && running && turn > 0 && `<button data-do="end" ${phase === "idle" ? "" : "disabled"}>${phase === "idle" ? "Spiel beenden" : "Spiel beenden (nach dieser Runde)"}</button>`,
@@ -164,24 +168,25 @@ function showMenu() {
     // The laptop's master has nowhere else to go: that game belongs to the laptop.
     (!host || cloud) && `<button class="leave" data-do="leave">${host ? "Spiel schließen und verlassen" : "Spiel verlassen"}</button>`,
   ];
-  drawSheet(`<div class="${running ? "tall" : ""}"><h2>${running ? "Rangliste" : "Menü"}</h2>
-    ${running ? `<div class="scroll">${rankTable(ranking)}</div>` : ""}<div class="actions">${items.filter(Boolean).join("")}</div></div>`);
+  drawSheet(`<div><h2>Menü</h2><div class="actions list">${items.filter(Boolean).join("")}</div></div>`);
 }
+// A page behind a menu entry, with the way back.
+const subpage = (title, body, more = "") =>
+  `<div ${more}><div class="row"><h2>${title}</h2><button class="small" data-do="back">Zurück</button></div>${body}</div>`;
+const rankingPage = () => subpage("Rangliste", `<div class="scroll">${rankTable(ranking)}</div>`, `class="tall"`);
 // For latecomers. A player isn't sent the code, but joined with it.
 function invitePage() {
   const code = state.code ?? gameCode;
   const url = state.url ?? location.origin;
-  return `<div class="invite"><div class="row"><h2>Spieler einladen</h2><button class="small" data-do="back">Zurück</button></div>
-    <p>Spielcode</p><p class="joincode">${esc(code)}</p>${qr(`${url}/#code=${code}`)}<p class="url">${esc(url)}</p></div>`;
+  return subpage("Spieler einladen", `<p>Spielcode</p><p class="joincode">${esc(code)}</p>${qr(`${url}/#code=${code}`)}<p class="url">${esc(url)}</p>`, `class="invite"`);
 }
 function playersPage() {
   const others = ranking.map((p) => p.name).filter((n) => n !== state.me?.name).sort((a, b) => a.localeCompare(b));
   picked.forEach((n) => { if (!others.includes(n)) picked.delete(n); });
   const rows = others.map((n) => `<li><label><input type="checkbox" value="${esc(n)}" ${picked.has(n) ? "checked" : ""}><span>${esc(n)}</span></label>
     <button class="small leave" data-do="kick" data-name="${esc(n)}" aria-label="${esc(n)} entfernen">Entfernen</button></li>`).join("");
-  return `<div class="tall"><div class="row"><h2>Spieler entfernen</h2><button class="small" data-do="back">Zurück</button></div>
-    <div class="scroll">${rows ? `<ul class="pick">${rows}</ul>` : `<p class="quiet">Es gibt niemanden zu entfernen.</p>`}</div>
-    <div class="actions"><button class="main" data-do="kickPicked" ${picked.size ? "" : "disabled"}>Ausgewählte entfernen${picked.size ? ` (${picked.size})` : ""}</button></div></div>`;
+  return subpage("Spieler entfernen", `<div class="scroll">${rows ? `<ul class="pick">${rows}</ul>` : `<p class="quiet">Es gibt niemanden zu entfernen.</p>`}</div>
+    <div class="actions"><button class="main" data-do="kickPicked" ${picked.size ? "" : "disabled"}>Ausgewählte entfernen${picked.size ? ` (${picked.size})` : ""}</button></div>`, `class="tall"`);
 }
 function drawSheet(html) {
   const next = document.createElement("template");
@@ -189,7 +194,7 @@ function drawSheet(html) {
   patch(sheet, next.content); // keeps the place in a long list
   // A row can move up into another's place, and the ticks have to follow the names.
   sheet.querySelectorAll("input[type=checkbox]").forEach((box) => { box.checked = picked.has(box.value); });
-  if (!sheet.open) sheet.showModal();
+  if (!sheet.open) open(sheet);
 }
 sheet.addEventListener("change", (e) => {
   if (e.target.type !== "checkbox") return;
@@ -215,7 +220,77 @@ function ask(title, text, yes, then) {
   question.querySelector(".main").textContent = yes;
   question.returnValue = ""; // Escape keeps the last answer otherwise
   question.onclose = () => { if (question.returnValue === "yes") then(); };
-  question.showModal();
+  open(question);
+}
+
+// ---------- dropdowns, in the look of the app instead of the browser's own ----------
+const choice = document.getElementById("choice");
+const ANSWER_TIMES = [0, 20, 30, 45, 60, 90];
+const timeLabel = (s) => (Number(s) ? `${s} Sekunden` : "Ohne Limit");
+const LISTS = {
+  decade: () => ({
+    title: "Jahrzehnt",
+    options: decades().map((d) => [String(d), `${d}er`]),
+    current: String(drafts.answer),
+    pick: (d) => { drafts.answer = d; render(); },
+  }),
+  category: ({ color: c }) => ({
+    title: `Kategorie für ${COLOR_NAMES[c]}`,
+    options: Object.entries(CATEGORIES).map(([k, v]) => [k, v.label]),
+    current: state.categories[c],
+    pick: (key) => {
+      // Choosing a category that another color already has swaps the two.
+      const next = { ...state.categories };
+      const other = COLORS.find((x) => next[x] === key);
+      if (other) next[other] = next[c];
+      next[c] = key;
+      send("categories", { categories: next });
+    },
+  }),
+  idle: () => ({
+    title: "Inaktive Spieler scheiden aus nach",
+    options: IDLE_MINUTES.map((n) => [n, `${n} Minuten`]),
+    current: state.idleMinutes,
+    pick: (minutes) => send("idle", { minutes }),
+  }),
+  seconds: () => ({
+    title: "Zeit zum Antworten",
+    options: ANSWER_TIMES.map((s) => [String(s), timeLabel(s)]),
+    current: seconds,
+    pick: (s) => { seconds = s; store.set("seconds", s); render(); },
+  }),
+};
+let choosing = null;
+// Opens right under its field, or above it if there is more room there.
+function openChoice(list, field) {
+  choosing = list;
+  choice.setAttribute("aria-label", list.title);
+  choice.innerHTML = `<div class="options">${list.options.map(([value, label], i) =>
+    `<button data-option="${i}" aria-pressed="${value === list.current}">${esc(label)}</button>`).join("")}</div>`;
+  const at = field.getBoundingClientRect();
+  Object.assign(choice.style, { left: `${at.left}px`, width: `${at.width}px`, top: "0px", maxHeight: "none" });
+  open(choice);
+  const below = innerHeight - at.bottom - 12, above = at.top - 12;
+  const down = below >= Math.min(choice.scrollHeight, 240) || below >= above;
+  const height = Math.min(choice.scrollHeight, down ? below : above);
+  Object.assign(choice.style, { maxHeight: `${height}px`, top: `${down ? at.bottom + 4 : at.top - height - 4}px` });
+  choice.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+}
+// It would no longer sit at its field.
+addEventListener("scroll", () => choice.close());
+addEventListener("resize", () => choice.close());
+choice.addEventListener("click", (e) => {
+  const option = e.target.closest("[data-option]");
+  if (option) choosing.pick(choosing.options[option.dataset.option][0]);
+  if (option || e.target === choice) choice.close(); // an option, or beside the list
+});
+const select = (list, text, name, more = "") =>
+  `<button type="button" class="select" data-do="pick" data-list="${list}" ${more} aria-haspopup="dialog" aria-label="${esc(name)}: ${esc(text)}">${esc(text)}</button>`;
+
+// The dialog itself takes the focus, so that no button in it starts with a ring around it.
+function open(dialog) {
+  dialog.showModal();
+  dialog.focus({ preventScroll: true }); // it is still below the screen, sliding in
 }
 
 // ---------- building blocks ----------
@@ -245,7 +320,7 @@ function board() {
   return `<div class="board ${me.canMark ? "picking" : ""}">${pads}</div>`;
 }
 
-const legend = () => `<ul class="names">${COLORS.map((c) => `<li>${SHAPES[c]} ${COLOR_NAMES[c]}: ${CATEGORIES[state.categories[c]].label}</li>`).join("")}</ul>`;
+const legend = () => `<ul class="legend">${COLORS.map((c) => `<li>${SHAPES[c]} ${COLOR_NAMES[c]}: ${CATEGORIES[state.categories[c]].label}</li>`).join("")}</ul>`;
 
 function songPanel() {
   const s = state.round?.song;
@@ -270,11 +345,14 @@ function answerForm() {
     return `<div class="panel"><h2>${cat.ask}</h2><div class="pair">${cat.options.map((o) => `<button class="main" data-do="choose" data-value="${o}">${o}</button>`).join("")}</div></div>`;
   }
   if (cat.input === "decade") {
-    input = `<label>Jahrzehnt<select id="answer" name="answer" required><option value="">Jahrzehnt wählen</option>${decades().map((d) => `<option value="${d}" ${String(drafts.answer) === String(d) ? "selected" : ""}>${d}er</option>`).join("")}</select></label>`;
-  } else if (cat.input === "year") {
+    const chosen = drafts.answer ? `${drafts.answer}er` : "Jahrzehnt wählen";
+    return `<form class="panel" data-do="answer"><h2>${cat.ask}</h2>${select("decade", chosen, "Jahrzehnt")}
+      <input type="hidden" name="answer" value="${esc(drafts.answer)}"><button class="main" ${drafts.answer ? "" : "disabled"}>Antwort einloggen</button></form>`;
+  }
+  if (cat.input === "year") {
     input = field("answer", `Jahr, ${FIRST_YEAR} bis ${new Date().getFullYear()}`, `inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required title="Vier Ziffern, zum Beispiel 1985"`);
   } else input = field("answer", "Deine Antwort", `maxlength="120" required`);
-  return `<form class="panel" data-do="answer"><h2>${cat.ask}</h2>${input}<button class="main">Antwort senden</button></form>`;
+  return `<form class="panel" data-do="answer"><h2>${cat.ask}</h2>${input}<button class="main">Antwort einloggen</button></form>`;
 }
 
 function resultPanel() {
@@ -337,7 +415,6 @@ function show(html, step) {
   }
   shown = step;
 }
-const chosen = (el) => (el.matches("select") ? (el.querySelector("option[selected]") ?? el.options[0])?.value : el.getAttribute("value"));
 function patch(old, next) {
   const before = [...old.childNodes];
   const after = [...next.childNodes];
@@ -348,7 +425,7 @@ function patch(old, next) {
     if (a.isEqualNode(b)) return;
     if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || a.id !== b.id || a.dataset?.do !== b.dataset?.do) return a.replaceWith(b);
     if (a.nodeType !== Node.ELEMENT_NODE) { a.nodeValue = b.nodeValue; return; }
-    const value = a.matches("input, select") && chosen(a) !== chosen(b) ? chosen(b) ?? "" : null;
+    const value = a.matches("input") && a.getAttribute("value") !== b.getAttribute("value") ? b.getAttribute("value") ?? "" : null;
     for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
     for (const { name, value: v } of [...b.attributes]) if (a.getAttribute(name) !== v) a.setAttribute(name, v);
     patch(a, b);
@@ -379,12 +456,15 @@ function entryScreen() {
 
 function playerScreen() {
   const { phase, me } = state;
-  if (phase === "lobby") return `<h1>Du bist dabei, ${esc(me.name)}</h1><p>Gleich geht's los. Das ist dein Board.</p>${board()}${legend()}`;
+  if (phase === "lobby") return `<h1>Du bist dabei, ${esc(me.name)}</h1>
+    <div class="panel waiting" role="status"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><h2>Bitte warte noch kurz</h2>
+      <p>Noch treten Spieler bei. Sobald alle da sind, eröffnet die Spielleitung das Spiel.</p></div>
+    <p class="quiet">Das ist dein Board:</p>${board()}${legend()}`;
   if (phase === "open") return `<h1>Der nächste Song läuft. Hör zu und rate mit.</h1>${tag()}${answerForm()}${board()}`;
   if (phase === "locked") return `<h1>Keine Antworten mehr</h1>${tag()}<p>Gleich kommt die Auflösung.</p>${me.answer !== null ? `<p>Deine Antwort: <strong>${esc(me.answer)}</strong></p>` : ""}${board()}`;
   if (phase === "reveal") return `${tag()}${songPanel()}${resultPanel()}${board()}`;
   if (phase === "ended") return `<h1>Endergebnis</h1>${finalPanel()}${board()}`;
-  return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Macht euch bereit"}</h1>${bingoPanel()}<p>Warte auf den nächsten Song.</p>${board()}
+  return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Macht euch bereit"}</h1>${bingoPanel()}<p>Warte auf den ${state.turn ? "nächsten" : "ersten"} Song.</p>${board()}
     <p class="quiet">${plural(me.hits, "richtige Antwort", "richtige Antworten")}${me.streak > 1 ? `, ${me.streak} in Folge` : ""}</p>${legend()}`;
 }
 
@@ -395,18 +475,17 @@ function hostScreen() {
     if (!me) return `<h1>Spiel leiten</h1><form class="panel" data-do="name">${field("name", "Dein Name", `maxlength="20" required`)}<button class="main">Weiter</button></form>`;
     return `<h1>Spieler einladen</h1>
       <div class="panel"><p>Spielcode</p><p class="joincode">${state.code}</p>${qr(joinUrl())}<p class="url">${esc(state.url)}</p></div>
-      <div class="panel"><h2>Kategorien</h2>${COLORS.map((c) => `<div class="catrow ${c}"><span>${SHAPES[c]}</span><select data-do="category" data-color="${c}" aria-label="${COLOR_NAMES[c]}">
-        ${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${state.categories[c] === k ? "selected" : ""}>${v.label}</option>`).join("")}</select></div>`).join("")}</div>
+      <div class="panel"><h2>Kategorien</h2>${COLORS.map((c) => `<div class="catrow ${c}"><span>${SHAPES[c]}</span>${select("category", CATEGORIES[state.categories[c]].label, COLOR_NAMES[c], `data-color="${c}"`)}</div>`).join("")}</div>
       <div class="panel"><h2>${state.players} Spieler</h2><ul class="names">${state.names.map((n) => (n === me.name ? `<li>${esc(n)}</li>` : `<li><button data-do="kick" data-name="${esc(n)}" aria-label="${esc(n)} entfernen">${esc(n)} ✕</button></li>`)).join("")}</ul>
-        <label>Inaktive Spieler scheiden aus nach<select data-do="idle">${IDLE_MINUTES.map((n) => `<option value="${n}" ${n === state.idleMinutes ? "selected" : ""}>${n} Minuten</option>`).join("")}</select></label>
+        <div class="field"><span>Inaktive Spieler scheiden aus nach</span>${select("idle", `${state.idleMinutes} Minuten`, "Inaktive Spieler scheiden aus nach")}</div>
         <p class="quiet">Inaktiv heißt: Beatgrid ist geschlossen oder das Handy gesperrt. Lange Pausen zählen nicht.</p></div>
       <button class="main" data-do="begin">Spiel starten</button>
       <p class="quiet url">Großer Bildschirm: ${esc(state.url)}/screen#code=${state.code}</p>`;
   }
   if (phase === "idle") return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Erster Song"}</h1>${bingoPanel()}
       <div class="panel"><h2>Nächste Kategorie</h2><div class="picker">${COLORS.map((c) => `<button class="${c}" data-do="color" data-color="${c}" aria-pressed="${c === color}">${SHAPES[c]} ${CATEGORIES[state.categories[c]].label}</button>`).join("")}</div>
-        <button data-do="random">Zufällig wählen</button>
-        <label>Zeit zum Antworten<select data-do="seconds">${[0, 20, 30, 45, 60, 90].map((s) => `<option value="${s}" ${String(s) === seconds ? "selected" : ""}>${s ? `${s} Sekunden` : "Ohne Limit"}</option>`).join("")}</select></label>
+        <button class="plain" data-do="random">Zufällig wählen</button>
+        <div class="field"><span>Zeit zum Antworten</span>${select("seconds", timeLabel(seconds), "Zeit zum Antworten")}</div>
         ${state.deck ? `<button class="main" data-do="scan" ${color ? "" : "disabled"}>Karte scannen</button>
         <button data-do="noscan" ${color ? "" : "disabled"}>Ohne Scannen starten</button>`
     : `<p>Starte hier die Runde und scanne dann eine Karte mit der Hitster-App, um den Song abzuspielen.</p>
@@ -452,6 +531,7 @@ const needed = (name) => (state.round.category === name || (name === "artist" &&
 const pickColor = (c) => { color = c; store.set("color", c); render(); };
 
 const clicks = {
+  pick: (d, el) => openChoice(LISTS[d.list](d), el),
   mark: (d) => send("mark", { cell: Number(d.cell) }),
   change: () => { changing = true; drafts.answer = state.me.answer; render(); },
   choose: (d) => { changing = false; send("answer", { value: d.value }); },
@@ -475,11 +555,11 @@ const clicks = {
     menuPage = "menu";
     picked.clear();
     showMenu();
-    if (isRunning()) send("ranking");
   },
+  ranking: () => { menuPage = "ranking"; showMenu(); send("ranking"); },
   players: () => { menuPage = "players"; showMenu(); send("ranking"); },
   invite: () => { menuPage = "invite"; showMenu(); },
-  back: () => { menuPage = "menu"; picked.clear(); showMenu(); if (isRunning()) send("ranking"); },
+  back: () => { menuPage = "menu"; picked.clear(); showMenu(); },
   kick: ({ name }) => ask(`${name} entfernen?`, "Das Board wird gelöscht.", "Entfernen", () => removePlayers([name])),
   kickPicked: () => {
     const names = [...picked];
@@ -513,27 +593,16 @@ const submits = {
 };
 document.addEventListener("click", (e) => {
   const el = e.target.closest("button[data-do]");
-  if (el) clicks[el.dataset.do]?.(el.dataset);
+  if (el) clicks[el.dataset.do]?.(el.dataset, el);
 });
 app.addEventListener("submit", (e) => {
   e.preventDefault();
   submits[e.target.dataset.do]?.(Object.fromEntries(new FormData(e.target)));
 });
 app.addEventListener("input", (e) => { if (e.target.id) drafts[e.target.id] = e.target.value; });
-app.addEventListener("change", (e) => {
-  const { do: action, color: c } = e.target.dataset;
-  if (action === "seconds") { seconds = e.target.value; store.set("seconds", seconds); }
-  if (action === "idle") send("idle", { minutes: Number(e.target.value) });
-  if (action === "category") {
-    // Choosing a category that another color already has swaps the two.
-    const next = { ...state.categories };
-    const other = COLORS.find((x) => next[x] === e.target.value);
-    if (other) next[other] = next[c];
-    next[c] = e.target.value;
-    send("categories", { categories: next });
-  }
-});
 
+// iPhones show the pressed state of a button only if the page listens for touches.
+document.addEventListener("touchstart", () => {}, { passive: true });
 document.body.classList.toggle("tv", role === "screen");
 const known = { host: !cloud || (store.get("hostKey") && gameCode), screen: linkCode, player: store.get("playerId") && (!cloud || gameCode) }[role];
 if (known) connect();

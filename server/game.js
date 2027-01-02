@@ -43,7 +43,7 @@ export function newGame(code = newCode()) {
     code,
     phase: "lobby",
     categories: { blue: "artist", green: "title", yellow: "decade", red: "year2" },
-    idleMinutes: 10,
+    idleMinutes: 5,
     turn: 0,
     round: null,
     players: {},

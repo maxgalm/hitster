@@ -4,6 +4,11 @@
   --bg: #00161d; --text: #fff; --soft: #a9b6ba;
   --surface: rgb(255 255 255 / .07); --fill: rgb(255 255 255 / .11); --hair: rgb(255 255 255 / .14);
   /* The four board colors. "red" is the game's internal name for the pink field. */
+  /* Corners: controls, boxes, sheets. */
+  --r: 8px; --r-box: 12px; --r-sheet: 14px;
+  /* A button has a darker lower edge, which it loses while pressed. */
+  --lift: inset 0 1px 0 rgb(255 255 255 / .16), inset 0 -3px 0 rgb(0 0 0 / .2), 0 1px 3px rgb(0 0 0 / .35);
+  --pressed: inset 0 2px 4px rgb(0 0 0 / .3);
   --blue: #06aee3; --green: #12d67a; --yellow: #fec601; --red: #ff0081;
 }
 * { box-sizing: border-box; margin: 0; }
@@ -11,74 +16,88 @@
 html { background: var(--bg); }
 body {
   color: var(--text); min-height: 100dvh;
-  font: 17px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
   padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
-main { max-width: 440px; margin: 0 auto; display: grid; gap: 16px; }
-h1 { font-size: 32px; line-height: 1.12; font-weight: 700; letter-spacing: -.022em; text-wrap: balance; }
-h2 { font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -.012em; }
-.quiet { color: var(--soft); font-size: 15px; }
-.panel { background: var(--surface); border-radius: 20px; padding: 16px; display: grid; gap: 12px; }
+main { max-width: 440px; margin: 0 auto; display: grid; gap: 20px; }
+h1 { font-size: 24px; line-height: 1.15; font-weight: 700; letter-spacing: -.022em; text-wrap: balance; }
+h2 { font-size: 18px; line-height: 1.25; font-weight: 600; letter-spacing: -.012em; }
+.quiet { color: var(--soft); font-size: 14px; }
+.panel { display: grid; gap: 12px; }
+.panel + .panel:not(.good, .bad, .bingo, .wait) { border-top: 1px solid var(--hair); padding-top: 20px; }
+/* Only what needs attention gets a box. */
+.good, .bad, .bingo, .wait { border-radius: var(--r-box); padding: 16px; }
 .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .row > * { min-width: 0; }
 
-label { display: grid; gap: 4px; font-size: 13px; color: var(--soft); }
+label, .field { display: grid; gap: 4px; font-size: 13px; color: var(--soft); }
 /* iPhones zoom into a focused field whose text is under 16px, so don't take the small size of its label. */
-input, select {
-  font: inherit; font-size: 17px; width: 100%; min-height: 50px; padding: 8px 14px; color: var(--text);
-  background: var(--fill); border: 0; border-radius: 12px;
+input {
+  font: inherit; font-size: 16px; width: 100%; min-height: 46px; padding: 8px 14px; color: var(--text);
+  background: var(--fill); border: 0; border-radius: var(--r);
 }
-select {
-  appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer;
-  background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23a9b6ba' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center;
-}
-option { background: #14282e; color: var(--text); }
 input.code { font-size: 32px; font-weight: 600; letter-spacing: .3em; text-indent: .3em; text-align: center; font-variant-numeric: tabular-nums; }
 button, .button {
-  font: inherit; font-weight: 600; min-height: 50px; padding: 12px 18px; border-radius: 14px; cursor: pointer;
+  font: inherit; font-weight: 600; min-height: 46px; padding: 10px 16px; border-radius: var(--r); cursor: pointer;
   border: 0; background: var(--fill); color: var(--text); text-align: center; text-decoration: none; display: block; width: 100%;
-  transition: opacity .15s, transform .15s;
+  transition: opacity .15s, transform .1s, box-shadow .1s;
+  box-shadow: var(--lift);
 }
 button.main, .button.main { background: var(--text); color: var(--bg); }
 button:hover:enabled, .button:hover { opacity: .88; }
-button:active:enabled, .button:active { transform: scale(.97); opacity: .75; }
+button:active:enabled, .button:active { transform: translateY(2px) scale(.98); box-shadow: var(--pressed); }
 button:disabled { opacity: .4; cursor: default; }
-:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+/* What reads as text, a field or a row stays flat. */
+button.plain, button.select, .names button, #sheet .actions.list button { box-shadow: none !important; }
+/* Only for keyboards. Dialogs take the focus themselves and need no ring. */
+:focus-visible { outline: 2px solid var(--soft); outline-offset: 2px; }
+dialog:focus { outline: none; }
 /* Leaving loses something, so it is red like on iPhones, but still looks like every other button. */
 button.leave { color: #ff8078; }
+button.plain { background: none; min-height: 40px; font-weight: 400; color: var(--soft); }
 /* The menu button sits at the top right, level with whatever comes first: a title or the category. */
 main { position: relative; }
 .top { position: absolute; top: 0; right: 0; }
-button.menu { width: 44px; min-height: 44px; padding: 0; border-radius: 99px; display: grid; place-items: center; }
+button.menu { width: 44px; min-height: 44px; padding: 0; border-radius: var(--r); display: grid; place-items: center; }
 .top + h1 { padding-right: 56px; min-height: 44px; align-content: center; }
 .top + .tag { margin-right: 56px; min-height: 44px; }
-button.small { width: auto; min-height: 36px; padding: 4px 14px; border-radius: 99px; font-size: 15px; }
+button.small { width: auto; min-height: 36px; padding: 4px 14px; border-radius: var(--r); font-size: 15px; }
 form { display: grid; gap: 12px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Looks like a field, opens the app's own dropdown. */
+button.select {
+  font-size: 16px; font-weight: 400; text-align: left; padding: 8px 36px 8px 14px; border-radius: var(--r);
+  background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23a9b6ba' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center;
+}
+.options { display: grid; }
+.options button { background: none; box-shadow: none !important; min-height: 40px; padding: 8px 14px; font-weight: 400; text-align: left; }
+.options button[aria-pressed="true"] { background: var(--fill); font-weight: 600; }
+.options button[aria-pressed="true"]::after { content: "✓"; float: right; }
 
 .blue { --c: var(--blue); --on: var(--bg); }
 .green { --c: var(--green); --on: var(--bg); }
 .yellow { --c: var(--yellow); --on: var(--bg); }
 .red { --c: var(--red); --on: var(--bg); }
-.tag { background: var(--c); color: var(--on); border-radius: 14px; padding: 10px 16px; font-weight: 600; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.tag { background: var(--c); color: var(--on); border-radius: var(--r); padding: 10px 16px; font-weight: 600; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .clock { font-variant-numeric: tabular-nums; font-size: 22px; }
 
 .board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .pad {
-  aspect-ratio: 1; min-height: 0; width: 100%; padding: 0; border-radius: 12px; font-size: 17px; line-height: 1;
+  aspect-ratio: 1; min-height: 0; width: 100%; padding: 0; border-radius: var(--r); font-size: 17px; line-height: 1;
   display: grid; place-items: center; background: var(--c); color: var(--on);
   font-variant-emoji: text;
+  box-shadow: none; /* the board is flat; only a field that can be tapped stands out */
 }
 .pad:disabled { opacity: 1; }
-.pad.on { background: #fff; color: var(--bg); box-shadow: inset 0 0 0 4px var(--c); font-size: 28px; font-weight: 700; }
-.pad.line { background: var(--bg); color: #fff; box-shadow: inset 0 0 0 4px var(--c), 0 0 0 2px #fff; }
+.pad.on { background: #fff; color: var(--bg); box-shadow: inset 0 0 0 3px var(--c); font-size: 28px; font-weight: 700; }
+.pad.line { background: var(--bg); color: #fff; box-shadow: inset 0 0 0 3px var(--c), 0 0 0 1px #fff; }
 .picking .pad:not(.free) { opacity: .25; }
-.pad.free { box-shadow: 0 0 0 3px #fff; }
+.pad.free { box-shadow: 0 0 0 2px #fff, var(--lift); }
 
 .picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.picker button { background: var(--c); color: var(--on); min-height: 64px; }
-.picker button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 5px #fff; }
+.picker button { background: var(--c); color: var(--on); min-height: 56px; }
+.picker button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px #fff, var(--lift); }
 
 /* Panels that stand out: a result, a bingo, players still choosing. */
 .good { background: var(--green); color: var(--bg); }
@@ -89,17 +108,18 @@ form { display: grid; gap: 12px; }
 .wait button { background: var(--bg); }
 
 ul { list-style: none; padding: 0; }
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 15px; color: var(--soft); }
 .names { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.names li { background: var(--fill); border-radius: 99px; padding: 3px 12px; font-size: 15px; overflow-wrap: anywhere; }
+.names li { background: var(--fill); border-radius: var(--r); padding: 3px 12px; font-size: 15px; overflow-wrap: anywhere; }
 .names li:has(button) { padding: 0; }
-.names button { min-height: 36px; padding: 3px 12px; border-radius: 99px; background: none; font-size: 15px; font-weight: 400; }
+.names button { min-height: 36px; padding: 3px 12px; border-radius: var(--r); background: none; font-size: 15px; font-weight: 400; }
 .joincode { font-size: 56px; font-weight: 700; letter-spacing: .08em; line-height: 1; font-variant-numeric: tabular-nums; }
-.qr svg { width: 100%; max-width: 220px; height: auto; display: block; border-radius: 14px; }
+.qr svg { width: 100%; max-width: 220px; height: auto; display: block; border-radius: var(--r); }
 .url { overflow-wrap: anywhere; }
 .invite > p { text-align: center; }
 .invite .qr svg { max-width: 260px; margin-inline: auto; }
 .catrow { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: center; }
-.catrow span { background: var(--c); color: var(--on); height: 50px; border-radius: 12px; display: grid; place-items: center; }
+.catrow span { background: var(--c); color: var(--on); height: 46px; border-radius: var(--r); display: grid; place-items: center; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
 th { text-align: right; font-size: 13px; color: var(--soft); font-weight: 400; padding: 4px; }
 td { text-align: right; padding: 10px 4px; border-top: 1px solid var(--hair); }
@@ -107,34 +127,63 @@ th:nth-child(2), td:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
 tr.mine td { font-weight: 700; color: var(--yellow); }
 dialog {
   position: fixed; inset: auto 0 0; width: 100%; max-width: 472px; max-height: 85dvh; margin: 0 auto; padding: 0; border: 0;
-  background: #14282e; color: var(--text); border-radius: 20px 20px 0 0; overflow-y: auto; overscroll-behavior: contain;
+  background: #14282e; color: var(--text); border-radius: var(--r-sheet) var(--r-sheet) 0 0; overflow-y: auto; overscroll-behavior: contain;
 }
-dialog > div { padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
-/* During a game the menu reaches up to about the middle of the screen, mostly for the ranking. */
-#sheet > .tall { height: 55dvh; display: flex; flex-direction: column; }
+dialog > div { padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+/* The ranking and the list of players reach up to about the middle of the screen. */
+#sheet > .tall { height: 60dvh; display: flex; flex-direction: column; }
 #sheet .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-#sheet td { padding-block: 10px; }
+#sheet td { padding-block: 7px; border: 0; }
 #sheet .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#sheet .actions button { flex: 1 1 140px; font-size: 15px; padding: 8px 12px; }
-.pick li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--hair); }
-.pick label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 17px; color: var(--text); overflow-wrap: anywhere; cursor: pointer; }
+#sheet .actions button { flex: 1 1 140px; }
+#sheet .actions.list { display: block; }
+#sheet .actions.list button { background: none; border-radius: 0; text-align: left; font-weight: 400; min-height: 40px; padding: 8px 0; }
+/* These open a page of their own. */
+#sheet .list :is([data-do="ranking"], [data-do="invite"], [data-do="players"])::after { content: "›"; float: right; color: var(--soft); }
+.pick li { display: flex; align-items: center; gap: 8px; }
+.pick label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 42px; font-size: 16px; color: var(--text); overflow-wrap: anywhere; cursor: pointer; }
 .pick input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--text); }
-#question { inset: 0; margin: auto; width: calc(100% - 48px); max-width: 340px; height: fit-content; border-radius: 20px; }
+#question { inset: 0; margin: auto; width: calc(100% - 48px); max-width: 340px; height: fit-content; border-radius: var(--r-sheet); }
 #question form { padding: 24px 16px 16px; gap: 8px; text-align: center; }
 #question .pair { margin-top: 12px; }
-dialog::backdrop { background: rgb(0 0 0 / .55); }
+/* Sheets slide up from below, the question fades in. Both leave the same way. */
+dialog { translate: 0 100%; transition: translate .25s ease-out, overlay .25s allow-discrete, display .25s allow-discrete; }
+dialog[open] { translate: 0 0; }
+#question { translate: 0 0; scale: .95; opacity: 0; transition: scale .2s ease-out, opacity .2s, overlay .2s allow-discrete, display .2s allow-discrete; }
+#question[open] { scale: 1; opacity: 1; }
+dialog::backdrop { background: rgb(0 0 0 / 0); transition: background-color .25s, overlay .25s allow-discrete, display .25s allow-discrete; }
+dialog[open]::backdrop { background: rgb(0 0 0 / .55); }
+/* A dropdown stays at its field: no sheet, nothing dimmed. Its place is set by the script. */
+#choice { inset: auto; margin: 0; max-width: none; border-radius: var(--r); box-shadow: 0 0 0 1px var(--hair), 0 10px 24px rgb(0 0 0 / .5); translate: 0 -6px; opacity: 0; transition: translate .15s ease-out, opacity .15s, overlay .15s allow-discrete, display .15s allow-discrete; }
+#choice[open] { translate: 0 0; opacity: 1; }
+#choice > div { padding: 4px; gap: 0; }
+#choice::backdrop, #choice[open]::backdrop { background: transparent; }
+@starting-style {
+  #choice[open] { translate: 0 -6px; opacity: 0; }
+  dialog[open] { translate: 0 100%; }
+  #question[open] { translate: 0 0; scale: .95; opacity: 0; }
+  dialog[open]::backdrop { background: rgb(0 0 0 / 0); }
+}
 #toast, #offline {
   position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; z-index: 2; pointer-events: none;
-  background: #fff; color: var(--bg); padding: 12px 16px; border-radius: 14px; font-size: 15px; font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / .4);
+  background: #fff; color: var(--bg); padding: 12px 16px; border-radius: var(--r); font-size: 15px; font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / .4);
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* Something is still going on while everyone joins. */
+.waiting { justify-items: center; text-align: center; padding-block: 24px; }
+.dots { display: flex; gap: 8px; }
+.dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--text); animation: wait 1.2s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .2s; }
+.dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes wait { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* TV or projector */
 body.tv { font-size: 26px; padding: 4vh 4vw; }
 .tv main { max-width: 1500px; gap: 32px; }
 .tv h1 { font-size: 72px; }
 .tv h2 { font-size: 40px; }
-.tv .panel { border-radius: 32px; padding: 32px; }
+.tv .panel { border-radius: 24px; padding: 32px; }
+body.tv .panel:not(.good, .bad, .bingo, .wait) { background: var(--surface); border: 0; }
 .tv .split { display: grid; grid-template-columns: 1fr minmax(260px, 420px); gap: 4vw; align-items: start; }
 .tv .split > div { display: grid; gap: 24px; }
 .tv .joincode { font-size: min(88px, 6.4vw); }
