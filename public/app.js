@@ -362,9 +362,10 @@ function board() {
   const pads = me.board.map((c, i) => {
     const on = me.marks.includes(i);
     const free = me.canMark && !on && c === round.color;
-    const cls = ["pad", c, on && "on", inLine.has(i) && "line", free && "free"].filter(Boolean).join(" ");
+    const undo = me.undo === i; // tapped this turn: a second tap takes it back
+    const cls = ["pad", c, on && "on", inLine.has(i) && "line", free && "free", undo && "undo"].filter(Boolean).join(" ");
     const where = `Reihe ${Math.floor(i / 5) + 1}, Spalte ${(i % 5) + 1}`;
-    return `<button class="${cls}" data-do="mark" data-cell="${i}" ${free ? "" : "disabled"} aria-label="${COLOR_NAMES[c]}, ${where}${on ? ", markiert" : ""}">${on ? "✕" : SHAPES[c]}</button>`;
+    return `<button class="${cls}" data-do="${undo ? "unmark" : "mark"}" data-cell="${i}" ${free || undo ? "" : "disabled"} aria-label="${COLOR_NAMES[c]}, ${where}${on ? ", markiert" : ""}${undo ? ", zurücknehmen" : ""}">${on ? "✕" : SHAPES[c]}</button>`;
   }).join("");
   return `<div class="board ${me.canMark ? "picking" : ""}">${pads}</div>`;
 }
@@ -414,7 +415,7 @@ function resultPanel() {
   }
   if (!me.correct) return `<div class="panel bad"><h2>Diesmal nicht</h2>${said}</div>`;
   const next = me.canMark ? `Markiere jetzt ein Feld in ${COLOR_NAMES[round.color]}.`
-    : me.marked ? "Dein Feld ist markiert." : "Alle deine Felder in dieser Farbe sind schon markiert.";
+    : me.marked ? "Dein Feld ist markiert. Vertippt? Tippe es noch einmal an." : "Alle deine Felder in dieser Farbe sind schon markiert.";
   return `<div class="panel good" role="status"><h2>Richtig!</h2>${said}<p>${next}</p></div>`;
 }
 
@@ -591,6 +592,7 @@ const pickColor = (c) => { color = c; store.set("color", c); render(); };
 const clicks = {
   pick: (d, el) => openChoice(LISTS[d.list](d), el),
   mark: (d) => send("mark", { cell: Number(d.cell) }),
+  unmark: (d) => send("unmark", { cell: Number(d.cell) }),
   tab: (d) => { finalTab = d.tab; render(); },
   mode: (d) => send("mode", { mode: d.mode }),
   change: () => { changing = true; drafts.answer = state.me.answer; render(); },

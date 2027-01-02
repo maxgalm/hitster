@@ -177,6 +177,17 @@ export function mark(game, id, cell) {
   need(freeCells(game, p).includes(cell), "Wähle ein freies Feld in der Farbe dieser Runde.");
   p.marks.push(cell);
   p.marked = true;
+  p.cell = cell;
+}
+
+// The field of this turn, as long as it can still be taken back after a mistap.
+const undoable = (game, p) => (game.phase === "reveal" && p.marked ? p.cell : null);
+
+export function unmark(game, id, cell) {
+  const p = game.players[id];
+  need(undoable(game, p) === cell && p.marks.includes(cell), "Dieses Feld kannst du nicht mehr zurücknehmen.");
+  p.marks = p.marks.filter((i) => i !== cell);
+  p.marked = false;
 }
 
 export function finishTurn(game) {
@@ -246,7 +257,7 @@ export function view(game, role, id, now = Date.now(), online = null) {
   if (p) {
     out.me = {
       name: p.name, board: p.board, marks: p.marks, answer: p.answer, correct: p.correct, marked: p.marked,
-      canMark: canMark(game, p), full: fullLines(p.marks), hits: p.hits, streak: p.streak, best: p.best,
+      canMark: canMark(game, p), undo: undoable(game, p), full: fullLines(p.marks), hits: p.hits, streak: p.streak, best: p.best,
     };
   }
   if (phase === "ended") out.ranking = ranking(game);

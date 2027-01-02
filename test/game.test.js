@@ -163,3 +163,20 @@ test("only known game modes can be chosen", () => {
   g.setMode(game, "points");
   assert.equal(g.view(game, "host", null).mode, "points");
 });
+
+test("a mistapped field can be taken back until the round ends", () => {
+  const { game, ann } = setup();
+  ann.board = Array(25).fill("yellow");
+  play(game, "yellow", [[ann, "1980"]]);
+  g.mark(game, ann.id, 3);
+  assert.equal(g.view(game, "player", ann.id).me.undo, 3);
+  assert.throws(() => g.unmark(game, ann.id, 4), g.GameError);
+  g.unmark(game, ann.id, 3);
+  assert.deepEqual(ann.marks, []);
+  assert.ok(g.canMark(game, ann));
+  g.mark(game, ann.id, 4);
+  g.finishTurn(game);
+  assert.equal(g.view(game, "player", ann.id).me.undo, null);
+  assert.throws(() => g.unmark(game, ann.id, 4), g.GameError);
+  assert.deepEqual(ann.marks, [4]);
+});

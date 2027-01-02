@@ -211,6 +211,7 @@ const playerActions = {
   answer: (game, id, m) => rules.answer(game, id, m.value),
   judge: (game, id, m) => rules.judge(game, id, m.correct),
   mark: (game, id, m) => rules.mark(game, id, m.cell),
+  unmark: (game, id, m) => rules.unmark(game, id, m.cell),
 };
 
 const hostActions = {

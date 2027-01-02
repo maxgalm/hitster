@@ -113,6 +113,8 @@ These steps are for the master.
 
 Wrong song, or something else went wrong? Tap **Runde überspringen** any time before the reveal. Nothing of that\nturn counts, everyone is told, and you are back at the category choice. Spotify is paused for you.\n\n**Musiksteuerung** lets you pause, resume, restart the song or choose another speaker.
 
+Tapped the wrong field? Tap it again to take it back and choose another one. This works until the master ends the round.
+
 ## Manage players
 
 The menu button **☰** at the top right holds everything besides the current turn.
