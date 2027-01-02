@@ -35,7 +35,13 @@ let state = null;
 let deadline = null;
 let drafts = { code: linkCode };          // what is typed but not sent yet
 let changing = false;                      // player reopened an already sent answer
-let stopMusic = false;                     // master skipped a turn while Spotify plays it
+let finalTab = "ranking";                   // after the game: "ranking" or the own "board"
+let stopMusic = false;
+const MODE_NAMES = { classic: "Klassisch", points: "Punkte" };
+const MODE_RULES = {
+  classic: "Bingos zählen vor richtigen Antworten, danach die längste Serie.",
+  points: "Bingo 3 Punkte, richtige Antwort 1 Punkt, längste Serie (ab 2 in Folge) 3 Punkte.",
+};                     // master skipped a turn while Spotify plays it
 let color = store.get("color");            // master's choice for the next turn
 let seconds = store.get("seconds") ?? "60";
 
@@ -142,7 +148,7 @@ function receive(next) {
     question.close("");
     showFinale(finale, next);
   }
-  if (newStep) { drafts = {}; changing = false; }
+  if (newStep) { drafts = {}; changing = false; finalTab = "ranking"; }
   state = next;
   if (sheet.open) showMenu();
   deadline = next.round?.msLeft != null ? Date.now() + next.round.msLeft : null;
@@ -232,11 +238,14 @@ sheet.addEventListener("change", (e) => {
 // Long lists go in parts, because the server takes only short messages.
 const removePlayers = (names) => { for (let i = 0; i < names.length; i += 40) send("kick", { names: names.slice(i, i + 40) }); };
 const MENU_BUTTON = `<header class="top"><button class="menu" data-do="menu" aria-label="Menü" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button></header>`;
-const rankTable = (ranking) => `<table><thead><tr><th></th><th>Spieler</th><th>Bingos</th><th>Richtig</th><th>Serie</th></tr></thead><tbody>
+function rankTable(ranking) {
+  const points = state.mode === "points";
+  return `<table><thead><tr><th></th><th>Spieler</th>${points ? "<th>Punkte</th>" : ""}<th>Bingos</th><th>Richtig</th><th>Serie</th></tr></thead><tbody>
   ${ranking.map((p) => {
     const mine = p.name === state.me?.name;
-    return `<tr class="${mine ? "mine" : ""}"><td>${p.place}</td><td>${esc(p.name)}</td><td>${p.lines}</td><td>${p.hits}</td><td>${p.best}</td></tr>`;
-  }).join("")}</tbody></table>`;
+    return `<tr class="${mine ? "mine" : ""}"><td>${p.place}</td><td>${esc(p.name)}</td>${points ? `<td>${p.points}</td>` : ""}<td>${p.lines}</td><td>${p.hits}</td><td>${p.best}</td></tr>`;
+  }).join("")}</tbody></table>${points ? `<p class="quiet">${MODE_RULES.points}</p>` : ""}`;
+}
 
 function showFinale(finale, game) {
   const mine = game.me && game.ranking.find((p) => p.name === game.me.name);
@@ -427,11 +436,15 @@ function finalPanel() {
     const who = state.ranking.filter((p) => p[key] === best).map((p) => esc(p.name));
     return best ? `${who.slice(0, 3).join(", ")}${who.length > 3 ? ` und ${who.length - 3} weitere` : ""}: ${best}` : "niemand";
   };
+  const standings = `<div class="panel"><p>Meiste richtige Antworten: <strong>${top("hits")}</strong></p><p>Längste Serie: <strong>${top("best")}</strong></p></div>
+    <div class="panel">${rankTable(state.ranking)}</div>`;
+  // Who played can look at their board again, as it was when the game ended.
+  const tab = (name, label) => `<button role="tab" data-do="tab" data-tab="${name}" aria-selected="${finalTab === name}">${label}</button>`;
   return `
     ${mine ? `<div class="panel"><h2>Du bist auf Platz ${mine.place} von ${state.ranking.length}</h2>
-      <p>${plural(mine.lines, "Bingo", "Bingos")}, ${plural(mine.hits, "richtige Antwort", "richtige Antworten")}${mine.best > 1 ? ` (${mine.best} in Folge)` : ""}, ${plural(mine.marks, "Feld", "Felder")} markiert</p></div>` : ""}
-    <div class="panel"><p>Meiste richtige Antworten: <strong>${top("hits")}</strong></p><p>Längste Serie: <strong>${top("best")}</strong></p></div>
-    <div class="panel">${rankTable(state.ranking)}</div>`;
+      <p>${state.mode === "points" ? `${plural(mine.points, "Punkt", "Punkte")}: ` : ""}${plural(mine.lines, "Bingo", "Bingos")}, ${plural(mine.hits, "richtige Antwort", "richtige Antworten")}${mine.best > 1 ? ` (${mine.best} in Folge)` : ""}, ${plural(mine.marks, "Feld", "Felder")} markiert</p></div>` : ""}
+    ${mine ? `<div class="tabs" role="tablist">${tab("ranking", "Rangliste")}${tab("board", "Mein Board")}</div>` : ""}
+    ${mine && finalTab === "board" ? board() : standings}`;
 }
 
 const joinUrl = () => `${state.url}/#code=${state.code}`;
@@ -503,7 +516,7 @@ function playerScreen() {
   if (phase === "open") return `<h1>Der nächste Song läuft. Hör zu und rate mit.</h1>${tag()}<canvas class="record" data-anim="play" width="880" height="680" aria-hidden="true"></canvas>${answerForm()}`;
   if (phase === "locked") return `<h1>Keine Antworten mehr</h1>${tag()}<p>Gleich kommt die Auflösung.</p>${me.answer !== null ? `<p>Deine Antwort: <strong>${esc(me.answer)}</strong></p>` : ""}${board()}`;
   if (phase === "reveal") return `${tag()}${songPanel()}${resultPanel()}${board()}`;
-  if (phase === "ended") return `<h1>Endergebnis</h1>${finalPanel()}${board()}`;
+  if (phase === "ended") return `<h1>Endergebnis</h1>${finalPanel()}`;
   return `<h1>${state.turn ? `Runde ${state.turn} ist vorbei` : "Macht euch bereit!"}</h1>${bingoPanel()}<p>Warte auf den nächsten Song…</p>${board()}
     <p class="quiet">${plural(me.hits, "richtige Antwort", "richtige Antworten")}${me.streak > 1 ? `, ${me.streak} in Folge` : ""}</p>${legend()}`;
 }
@@ -517,6 +530,8 @@ function hostScreen() {
     return `<h1>Spieler einladen</h1>
       <div class="panel"><p>Spielcode</p><p class="joincode">${state.code}</p>${qr(joinUrl())}<p class="url">${esc(state.url)}</p></div>
       <div class="panel"><h2>Kategorien</h2>${COLORS.map((c) => `<div class="catrow ${c}"><span>${SHAPES[c]}</span>${select("category", CATEGORIES[state.categories[c]].label, COLOR_NAMES[c], `data-color="${c}"`)}</div>`).join("")}</div>
+      <div class="panel"><h2>Spielmodus</h2><div class="tabs">${Object.entries(MODE_NAMES).map(([k, label]) => `<button data-do="mode" data-mode="${k}" aria-pressed="${state.mode === k}">${label}</button>`).join("")}</div>
+        <p class="quiet">${MODE_RULES[state.mode]}</p></div>
       <div class="panel"><h2>${state.players} Spieler</h2><ul class="names">${state.names.map((n) => (n === me.name ? `<li>${esc(n)}</li>` : `<li><button data-do="kick" data-name="${esc(n)}" aria-label="${esc(n)} entfernen">${esc(n)} ✕</button></li>`)).join("")}</ul>
         <div class="field"><span>Inaktive Spieler scheiden aus nach</span>${select("idle", `${state.idleMinutes} Minuten`, "Inaktive Spieler scheiden aus nach")}</div>
         <p class="quiet">Inaktiv heißt: Beatgrid ist geschlossen oder das Handy gesperrt. Lange Pausen zählen nicht.</p></div>
@@ -575,6 +590,8 @@ const pickColor = (c) => { color = c; store.set("color", c); render(); };
 const clicks = {
   pick: (d, el) => openChoice(LISTS[d.list](d), el),
   mark: (d) => send("mark", { cell: Number(d.cell) }),
+  tab: (d) => { finalTab = d.tab; render(); },
+  mode: (d) => send("mode", { mode: d.mode }),
   change: () => { changing = true; drafts.answer = state.me.answer; render(); },
   choose: (d) => { changing = false; send("answer", { value: d.value }); },
   judge: (d) => send("judge", { correct: d.value === "yes" }),

@@ -37,7 +37,8 @@ You need Hitster cards and the Hitster app.
 
 1. Open the address and tap **Spiel erstellen**, then **Neues Spiel erstellen**. Enter your name.
 2. Players scan the QR code on your screen, or open the address and type the six-digit code.
-3. Choose a category for each color and when inactive players drop out, then tap **Spiel starten**.
+3. Choose a category for each color, the **Spielmodus** (**Klassisch** or **Punkte**) and when inactive players drop
+   out, then tap **Spiel starten**.
 
 Latecomers can join at any time: open the menu **☰** and choose **Spieler einladen** to show the QR code and game code.
 

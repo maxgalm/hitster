@@ -9,6 +9,9 @@ import { randomBytes, randomInt } from "node:crypto";
 import { CATEGORIES, COLORS, FIRST_YEAR, IDLE_MINUTES, cleanAnswer } from "../public/categories.js";
 
 export const MAX_PLAYERS = 150;
+// classic: bingos before right answers before the longest run. points: one sum decides.
+export const MODES = ["classic", "points"];
+const POINTS = { line: 3, hit: 1, longest: 3 };
 
 export class GameError extends Error {}
 const need = (ok, message) => { if (!ok) throw new GameError(message); };
@@ -44,6 +47,7 @@ export function newGame(code = newCode()) {
     phase: "lobby",
     categories: { blue: "artist", green: "title", yellow: "decade", red: "year2" },
     idleMinutes: 5,
+    mode: "classic",
     turn: 0,
     round: null,
     players: {},
@@ -82,6 +86,12 @@ export function setIdleMinutes(game, minutes) {
   need(game.phase === "lobby", "Das lässt sich nach dem Start nicht mehr ändern.");
   need(IDLE_MINUTES.includes(minutes), "Wähle eine Zeit aus der Liste.");
   game.idleMinutes = minutes;
+}
+
+export function setMode(game, mode) {
+  need(game.phase === "lobby", "Der Spielmodus lässt sich nach dem Start nicht mehr ändern.");
+  need(MODES.includes(mode), "Diesen Spielmodus gibt es nicht.");
+  game.mode = mode;
 }
 
 export function remove(game, id) {
@@ -191,13 +201,18 @@ export function end(game) {
 }
 
 export function ranking(game) {
-  const list = Object.values(game.players)
-    .map(({ name, lines, hits, best, marks }) => ({ name, lines, hits, best, marks: marks.length }))
-    .sort((a, b) => b.lines - a.lines || b.hits - a.hits || b.best - a.best || a.name.localeCompare(b.name));
-  list.forEach((p, i) => {
-    const q = list[i - 1];
-    p.place = q && q.lines === p.lines && q.hits === p.hits && q.best === p.best ? q.place : i + 1;
-  });
+  const players = Object.values(game.players);
+  const list = players.map(({ name, lines, hits, best, marks }) => ({ name, lines, hits, best, marks: marks.length }));
+  let order = ["lines", "hits", "best"];
+  if (game.mode === "points") {
+    order = ["points"];
+    // Everyone who shares the longest run gets the bonus. A single right answer is no run.
+    const longest = Math.max(2, ...players.map((p) => p.best));
+    for (const p of list) p.points = p.lines * POINTS.line + p.hits * POINTS.hit + (p.best === longest ? POINTS.longest : 0);
+  }
+  const compare = (a, b) => order.reduce((d, key) => d || b[key] - a[key], 0);
+  list.sort((a, b) => compare(a, b) || a.name.localeCompare(b.name));
+  list.forEach((p, i) => { p.place = i && !compare(list[i - 1], p) ? list[i - 1].place : i + 1; });
   return list;
 }
 
@@ -208,7 +223,7 @@ export function view(game, role, id, now = Date.now(), online = null) {
   const { round, phase } = game;
   const isHost = role === "host";
   const out = {
-    role, phase, turn: game.turn, categories: game.categories,
+    role, phase, turn: game.turn, categories: game.categories, mode: game.mode ?? "classic",
     players: all.length, bingos: phase === "idle" || phase === "ended" ? game.bingos : [],
   };
   if (phase === "idle" && game.skipped) out.skipped = true;

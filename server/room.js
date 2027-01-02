@@ -215,6 +215,7 @@ const hostActions = {
   },
   categories: (room, m) => rules.setCategories(room.game, m.categories),
   idle: (room, m) => rules.setIdleMinutes(room.game, m.minutes),
+  mode: (room, m) => rules.setMode(room.game, m.mode),
   // By name, because a player's id is the secret for coming back. Someone who just left is skipped.
   kick: (room, m) => {
     const names = new Set(Array.isArray(m.names) ? m.names : []);
@@ -231,8 +232,8 @@ const hostActions = {
   skip: (room) => rules.skip(room.game),
   end: (room) => rules.end(room.game),
   reset: (room) => {
-    const { categories, idleMinutes } = room.game;
-    room.game = { ...room.restart(), categories, idleMinutes: idleMinutes ?? 5 };
+    const { categories, idleMinutes, mode } = room.game;
+    room.game = { ...room.restart(), categories, idleMinutes: idleMinutes ?? 5, mode: mode ?? "classic" };
     room.clients.forEach((c) => {
       c.playerId = null;
       if (c.role !== "host") { c.role = null; room.send(c, { t: "gone" }); }

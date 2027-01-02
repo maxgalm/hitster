@@ -139,3 +139,27 @@ test("the master sees who is still choosing and may finish anyway", () => {
   g.finishTurn(game);
   assert.equal(game.phase, "idle");
 });
+
+test("points mode: a bingo counts 3, a right answer 1, the longest run 3 more", () => {
+  const { game, host, ann } = setup();
+  assert.equal(game.mode, "classic");
+  assert.throws(() => g.setMode(game, "points"), g.GameError); // only before the start
+  Object.assign(host, { lines: 2, hits: 2, best: 1 });
+  Object.assign(ann, { lines: 0, hits: 7, best: 4 });
+  assert.deepEqual(g.ranking(game).map((p) => p.name), ["Host", "Ann"]);
+  game.mode = "points";
+  assert.deepEqual(g.ranking(game).map((p) => [p.name, p.points, p.place]), [["Ann", 10, 1], ["Host", 8, 2]]);
+  Object.assign(host, { hits: 4, best: 4 }); // 6 + 4 + 3: both runs are the longest
+  Object.assign(ann, { lines: 1 });          // 3 + 7 + 3
+  assert.deepEqual(g.ranking(game).map((p) => [p.points, p.place]), [[13, 1], [13, 1]]);
+  Object.assign(host, { lines: 0, hits: 1, best: 1 });
+  Object.assign(ann, { lines: 0, hits: 1, best: 1 }); // one right answer is no run
+  assert.deepEqual(g.ranking(game).map((p) => p.points), [1, 1]);
+});
+
+test("only known game modes can be chosen", () => {
+  const game = g.newGame();
+  assert.throws(() => g.setMode(game, "turbo"), g.GameError);
+  g.setMode(game, "points");
+  assert.equal(g.view(game, "host", null).mode, "points");
+});

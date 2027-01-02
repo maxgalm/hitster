@@ -80,7 +80,10 @@ account by name and email under **User Management** in the Spotify dashboard. Pl
 4. **Players:** scan the *second* QR code, shown on the master's phone under "Spieler einladen".
    Or open the address below it and type the six-digit game code.
 5. **Big screen (optional):** open the `BIG SCREEN` link from the terminal in a browser connected to the TV.
-6. **Master:** choose a category for each color, then tap **Spiel starten**. The categories are then fixed.
+6. **Master:** choose a category for each color and a **Spielmodus**, then tap **Spiel starten**. Both are then fixed.
+   - **Klassisch** (default): most bingos first, then most right answers, then the longest run of right answers.
+   - **Punkte**: a bingo gives 3 points, a right answer 1, and the longest run in the game 3 more. A run needs at least
+     two right answers in a row; players who share it all get the 3 points. Equal points share a place.
    Here you also choose when inactive players drop out (see below).
    Latecomers can still join with the same code.
 

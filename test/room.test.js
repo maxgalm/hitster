@@ -192,3 +192,13 @@ test("games saved before this setting existed drop nobody", () => {
   for (let i = 0; i < 30; i++) { wait(1); say(host, "categories"); room.tick(); }
   assert.ok(has("Ann"));
 });
+
+test("the game mode is the master's choice and survives starting over", () => {
+  const { room, say, host, players: [ann] } = setup();
+  say(ann, "mode", { mode: "points" });
+  assert.equal(room.game.mode, "classic");
+  say(host, "mode", { mode: "points" });
+  assert.equal(room.game.mode, "points");
+  say(host, "reset");
+  assert.equal(room.game.mode, "points");
+});
