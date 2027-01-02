@@ -17,7 +17,19 @@
   <main id="app"><p class="quiet">Verbinde…</p></main>
   <dialog id="sheet" aria-label="Menü" tabindex="-1"></dialog>
   <dialog id="choice" tabindex="-1"></dialog>
-  <dialog id="skipped" tabindex="-1" aria-labelledby="skippedTitle">
+  <dialog id="finale" class="full" tabindex="-1" aria-labelledby="finaleTitle">
+    <canvas class="confetti" data-anim="confetti" aria-hidden="true"></canvas>
+    <form method="dialog">
+      <div class="podium">
+        <canvas class="disco" data-anim="disco" width="880" height="880" aria-hidden="true"></canvas>
+        <canvas class="cup" data-anim="trophy" width="880" height="680" aria-hidden="true"></canvas>
+      </div>
+      <h1 id="finaleTitle"></h1>
+      <p class="quiet" id="finaleText"></p>
+      <button class="main">Zur Rangliste</button>
+    </form>
+  </dialog>
+  <dialog id="skipped" class="full" tabindex="-1" aria-labelledby="skippedTitle">
     <form method="dialog">
       <canvas class="record big" data-anim="scratch" width="880" height="680" aria-hidden="true"></canvas>
       <h1 id="skippedTitle">Runde übersprungen</h1>

@@ -21,6 +21,35 @@ function sparkle(pen, x, y, size, alpha) {
   pen.globalAlpha = 1;
 }
 
+// Spots of light on a ring around the ball, going against the way it turns and pulsing, each in its
+// own time. Called once for the far half, before the ball, which then hides them, and once for the
+// near half, on top of it.
+// Each spot also drifts up and down on a wave of its own, different every time the page is opened.
+const WAVES = GLINTS.map(() => ({ speed: 1.6 + Math.random() * 1.8, start: Math.random() * Math.PI * 2, height: 0.035 + Math.random() * 0.03 }));
+function orbit(pen, cx, cy, w, turn, near) {
+  GLINTS.forEach((color, k) => {
+    const a = turn * 0.9 + (k * Math.PI) / 2;
+    const depth = Math.cos(a); // 1 is closest to us, -1 farthest away
+    if (depth > 0 !== near) return;
+    const pulse = 0.5 + 0.5 * Math.sin(turn * 7 + k * 1.9); // 0 dim, 1 bright
+    // Seen from a little below, the near side of the ring sits lower. Farther spots look smaller.
+    const wave = WAVES[k], bob = Math.sin(turn * wave.speed + wave.start) * w * wave.height;
+    const x = cx - Math.sin(a) * w * 0.44, y = cy + depth * w * 0.09 + (k % 2 ? -1 : 1) * w * 0.1 + bob;
+    const size = w * (0.018 + 0.006 * depth);
+    const dot = (radius, fill, alpha) => {
+      pen.globalAlpha = alpha;
+      pen.fillStyle = fill;
+      pen.beginPath();
+      pen.arc(x, y, radius, 0, Math.PI * 2);
+      pen.fill();
+      pen.globalAlpha = 1;
+    };
+    dot(size * (1.7 + pulse), color, 0.22 * pulse);          // its glow
+    dot(size, color, (0.35 + 0.6 * pulse) * (0.85 + 0.15 * depth));
+    dot(size * 0.5, "#fff", 0.7 * pulse * pulse);            // white hot at the peak
+  });
+}
+
 function disco(canvas, time) {
   const pen = canvas.getContext("2d");
   const { width: w, height: h } = canvas;
@@ -35,8 +64,7 @@ function disco(canvas, time) {
   pen.fillRect(0, 0, w, h);
 
   pen.fillStyle = "#6d828a";
-  pen.fillRect(cx - 1.5, 0, 3, cy - r);                 // the string
-  pen.fillRect(cx - w * 0.03, cy - r - 8, w * 0.06, 12); // its cap
+  orbit(pen, cx, cy, w, turn, false);
   pen.beginPath();
   pen.arc(cx, cy, r, 0, Math.PI * 2);
   pen.fillStyle = "#0b2229";                            // the gaps between the mirrors
@@ -74,16 +102,7 @@ function disco(canvas, time) {
   }
   for (const [x, y, flash] of bright.slice(0, 5)) sparkle(pen, x, y, w * 0.055 * flash, flash);
 
-  // Spots of light that circle around the ball.
-  GLINTS.forEach((color, k) => {
-    const a = turn * 0.9 + (k * Math.PI) / 2;
-    pen.globalAlpha = 0.25 + 0.45 * Math.abs(Math.sin(a * 2 + k));
-    pen.fillStyle = color;
-    pen.beginPath();
-    pen.arc(cx + Math.cos(a) * w * 0.45, cy + Math.sin(a) * w * 0.17 + (k % 2 ? -1 : 1) * w * 0.14, w * 0.014, 0, Math.PI * 2);
-    pen.fill();
-    pen.globalAlpha = 1;
-  });
+  orbit(pen, cx, cy, w, turn, true); // the spots in front
 }
 
 const FLAT = 0.58; // how much of its height a record lying on the table shows
@@ -184,6 +203,163 @@ function record(canvas, time, seconds) {
   }
 }
 
+// The cup for the first three places: it stands upright and still on a small pedestal.
+// The golden one is the grand one, with a laurel wreath and a crown.
+const METALS = { 1: ["#fff3b0", "#fec601", "#8a6400"], 2: ["#ffffff", "#c9d6da", "#5f747b"], 3: ["#ffd9b0", "#e0914a", "#6f3b12"] };
+function trophy(canvas, seconds, place) {
+  const pen = canvas.getContext("2d");
+  const w = 440, h = 340;
+  const [shine, metal, shade] = METALS[place];
+  const grand = place === 1;
+  pen.setTransform(canvas.width / w, 0, 0, canvas.width / w, 0, 0);
+  pen.clearRect(0, 0, w, h);
+
+  // Light from the upper left: this makes round things look round.
+  const round = (half, colors = [shade, metal, shine, metal, shade]) => {
+    const across = pen.createLinearGradient(-half, 0, half, 0);
+    [0, 0.18, 0.34, 0.62, 1].forEach((at, i) => across.addColorStop(at, colors[i]));
+    return across;
+  };
+  const oval = (x, y, rx, ry, color) => { pen.beginPath(); pen.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); pen.fillStyle = color; pen.fill(); };
+  // A round slab between two heights, seen slightly from above.
+  const slab = (half, top, bottom, side, lid) => {
+    const deep = half * 0.2;
+    pen.beginPath();
+    pen.ellipse(0, bottom, half, deep, 0, 0, Math.PI);
+    pen.lineTo(-half, top);
+    pen.lineTo(half, top);
+    pen.closePath();
+    pen.fillStyle = side;
+    pen.fill();
+    oval(0, top, half, deep, lid);
+  };
+
+  const t = Math.min(seconds / 0.6, 1);
+  const size = 0.76 * (1 - (1 - t) ** 3); // grows in once and then stands
+  pen.save();
+  pen.translate(w / 2, h - 18);
+  pen.scale(size, size);
+
+  oval(8, 6, 108, 18, "rgba(0, 0, 0, .45)"); // shadow on the floor
+  const stone = round(86, ["#0c2027", "#2c4a55", "#5b7d88", "#25404a", "#081a20"]);
+  slab(86, -56, 0, stone, "#46646f");
+  pen.beginPath(); pen.ellipse(0, -30, 86, 17, 0, 0, Math.PI); pen.strokeStyle = round(86); pen.lineWidth = 7; pen.stroke();
+  oval(5, -55, 58, 10, "rgba(0, 0, 0, .35)"); // shadow of the cup
+
+  pen.translate(0, -56);
+  if (grand) { // laurel, growing up both sides
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 8; i++) {
+        const a = 1.2 - i * 0.25; // from the foot upwards
+        const x = side * Math.cos(a) * 148, y = -150 + Math.sin(a) * 128;
+        for (const out of [-1, 1]) {
+          pen.save();
+          pen.translate(x, y);
+          pen.rotate(side * (a - Math.PI / 2) + out * 0.6);
+          oval(out * 8, 0, 7, 17, out * side > 0 ? "#12d67a" : "#0a7f4a");
+          pen.restore();
+        }
+      }
+    }
+  }
+
+  for (const side of [-1, 1]) { // handles
+    for (const [width, color, lift] of [[22, shade, 0], [14, metal, 0], [4, shine, -3]]) {
+      pen.beginPath(); pen.ellipse(side * 84, -200 + lift, 34, 44, 0, 0, Math.PI * 2);
+      pen.strokeStyle = color; pen.lineWidth = width; pen.stroke();
+    }
+  }
+  slab(54, -30, -8, round(54), shine);   // foot
+  slab(36, -48, -30, round(36), metal);
+  pen.fillStyle = round(15);
+  pen.fillRect(-13, -116, 26, 70);
+  oval(0, -86, 24, 13, round(24));        // knob
+
+  const bowl = () => {
+    pen.beginPath();
+    pen.moveTo(-90, -258);
+    pen.bezierCurveTo(-88, -160, -50, -112, 0, -108);
+    pen.bezierCurveTo(50, -112, 88, -160, 90, -258);
+    pen.ellipse(0, -258, 90, 18, 0, 0, Math.PI);
+    pen.closePath();
+  };
+  bowl();
+  pen.fillStyle = round(90);
+  pen.fill();
+  const under = pen.createLinearGradient(0, -220, 0, -108); // darker where it curves away
+  under.addColorStop(0, "rgba(0, 0, 0, 0)");
+  under.addColorStop(1, "rgba(0, 0, 0, .45)");
+  bowl();
+  pen.fillStyle = under;
+  pen.fill();
+  pen.beginPath(); // gloss
+  pen.moveTo(-66, -232);
+  pen.bezierCurveTo(-62, -180, -46, -148, -22, -132);
+  pen.strokeStyle = "rgba(255, 255, 255, .6)"; pen.lineWidth = 10; pen.lineCap = "round"; pen.stroke();
+  oval(0, -258, 90, 18, shine);           // rim
+  oval(0, -257, 78, 13, shade);           // and the hollow inside
+  oval(0, -254, 68, 9, "rgba(0, 0, 0, .35)");
+
+  pen.font = "900 82px system-ui, sans-serif";
+  pen.textAlign = "center"; pen.textBaseline = "middle";
+  pen.fillStyle = shine; pen.fillText(String(place), 2, -185);
+  pen.fillStyle = shade; pen.fillText(String(place), -1, -188);
+
+  if (grand) { // the crown floats above
+    const y = -296;
+    const points = [[-56, 0], [-68, -46], [-30, -22], [0, -60], [30, -22], [68, -46], [56, 0]];
+    oval(0, y, 56, 10, shade);
+    pen.beginPath();
+    points.forEach(([x, dy], i) => pen[i ? "lineTo" : "moveTo"](x, y + dy));
+    pen.ellipse(0, y, 56, 10, 0, 0, Math.PI);
+    pen.closePath();
+    pen.fillStyle = round(68); pen.fill();
+    [[-68, -46, "#ff0081"], [0, -60, "#06aee3"], [68, -46, "#12d67a"], [-26, -4, "#06aee3"], [0, -2, "#ff0081"], [26, -4, "#12d67a"]].forEach(([x, dy, color]) => {
+      oval(x, y + dy, 8, 8, color);
+      oval(x - 2.5, y + dy - 2.5, 2.5, 2.5, "#fff");
+    });
+  }
+  pen.restore();
+
+  [[150, 90], [292, 150]].forEach(([x, y], i) => {
+    const flash = Math.max(0, Math.sin(seconds * 3 + i * 1.7)) ** 4;
+    if (flash > 0.05) sparkle(pen, x, y, 20 * flash, flash);
+  });
+}
+
+// Falling confetti over the whole screen, and fireworks for the winner.
+function confetti(canvas, seconds, place) {
+  const pen = canvas.getContext("2d");
+  const w = canvas.clientWidth, h = canvas.clientHeight, dense = Math.min(2, devicePixelRatio || 1);
+  if (canvas.width !== Math.round(w * dense) || canvas.height !== Math.round(h * dense)) { canvas.width = Math.round(w * dense); canvas.height = Math.round(h * dense); }
+  pen.setTransform(dense, 0, 0, dense, 0, 0);
+  pen.clearRect(0, 0, w, h);
+  for (let b = 0; b < (place === 1 ? 2 : 0); b++) { // rockets bursting one after the other, each time somewhere else
+    const time = seconds + b * 1.05, round = Math.floor(time / 2.1), age = time - round * 2.1;
+    if (age > 1.3) continue;
+    const x = w * (0.15 + 0.7 * noise(round, b)), y = h * (0.08 + 0.3 * noise(b, round + 3));
+    pen.globalAlpha = 1 - age / 1.3;
+    pen.fillStyle = GLINTS[(round + b) % GLINTS.length];
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2, far = (1 - Math.exp(-age * 4)) * (60 + 40 * noise(i, round));
+      pen.beginPath(); pen.arc(x + Math.cos(a) * far, y + Math.sin(a) * far + 40 * age * age, 3, 0, Math.PI * 2); pen.fill();
+    }
+  }
+  pen.globalAlpha = 1;
+  for (let i = 0; i < (place === 1 ? 55 : 24); i++) {
+    const fall = 70 + 110 * noise(i, 1);
+    const y = ((noise(i, 2) * (h + 40) + seconds * fall) % (h + 40)) - 20;
+    const x = noise(i, 3) * w + Math.sin(seconds * 2 + i) * 18;
+    pen.save();
+    pen.translate(x, y);
+    pen.rotate(seconds * (noise(i, 4) * 6 - 3) + i);
+    pen.scale(1, Math.cos(seconds * 5 + i)); // flutters
+    pen.fillStyle = GLINTS[i % GLINTS.length];
+    pen.fillRect(-4, -7, 8, 14);
+    pen.restore();
+  }
+}
+
 const SCRATCH_ENDS = 2.6; // seconds, then nothing moves any more
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 let frame = 0, drawn = 0;
@@ -197,7 +373,12 @@ function tick(time) {
     const kind = canvas.dataset.anim;
     if (kind === "disco") disco(canvas, still.matches ? 0 : time);
     else if (kind === "play") record(canvas, still.matches ? 0 : time, null);
-    else {
+    else if (kind === "trophy" || kind === "confetti") {
+      canvas.since ??= time;
+      const seconds = still.matches ? 3 : (time - canvas.since) / 1000;
+      if (kind === "confetti") confetti(canvas, seconds, Number(canvas.dataset.place));
+      else trophy(canvas, seconds, Number(canvas.dataset.place));
+    } else {
       canvas.since ??= time;
       const seconds = still.matches ? SCRATCH_ENDS : (time - canvas.since) / 1000;
       record(canvas, time, seconds);
@@ -210,6 +391,11 @@ function tick(time) {
 // Call after the page changed: starts whatever is on it.
 export function animate() {
   if (!frame) { drawn = -100; frame = requestAnimationFrame(tick); }
+}
+// Starts the animations inside a box from their beginning.
+export function restart(box) {
+  for (const canvas of box.querySelectorAll("canvas[data-anim]")) canvas.since = canvas.done = undefined;
+  animate();
 }
 // Plays the scratch from its beginning. "from" is where the playing record just was: the scratched
 // one takes over there, at the same angle, and glides to its own place.

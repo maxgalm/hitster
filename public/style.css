@@ -124,7 +124,9 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-nu
 th { text-align: right; font-size: 13px; color: var(--soft); font-weight: 400; padding: 4px; }
 td { text-align: right; padding: 10px 4px; border-top: 1px solid var(--hair); }
 th:nth-child(2), td:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
-tr.mine td { font-weight: 700; color: var(--yellow); }
+/* The others step back so the own row stands out. Without one, as for a master who does not play, all stay white. */
+table:has(tr.mine) td { color: var(--soft); }
+table tr.mine td { color: var(--text); font-weight: 700; }
 dialog {
   position: fixed; inset: auto 0 0; width: 100%; max-width: 472px; max-height: 85dvh; margin: 0 auto; padding: 0; border: 0;
   background: #14282e; color: var(--text); border-radius: var(--r-sheet) var(--r-sheet) 0 0; overflow-y: auto; overscroll-behavior: contain;
@@ -151,12 +153,21 @@ dialog { translate: 0 100%; transition: translate .25s ease-out, overlay .25s al
 dialog[open] { translate: 0 0; }
 #question { translate: 0 0; scale: .95; opacity: 0; transition: scale .2s ease-out, opacity .2s, overlay .2s allow-discrete, display .2s allow-discrete; }
 #question[open] { scale: 1; opacity: 1; }
-#skipped { inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border-radius: 0; background: var(--bg); }
-#skipped form { min-height: 100%; max-width: 440px; margin: 0 auto; padding: 24px 24px calc(24px + env(safe-area-inset-bottom)); align-content: center; text-align: center; gap: 16px; }
+.full { overflow-x: hidden; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border-radius: 0; background: var(--bg); }
+.full form { position: relative; min-height: 100%; max-width: 440px; margin: 0 auto; padding: 24px 24px calc(24px + env(safe-area-inset-bottom)); align-content: center; text-align: center; gap: 16px; }
 /* It takes over at once, so the record seems to stay where it was; the words follow the scratch. */
-#skipped { translate: 0 0; opacity: 0; transition: opacity .25s, overlay .25s allow-discrete, display .25s allow-discrete; }
-#skipped[open] { opacity: 1; transition: none; }
+.full { translate: 0 0; opacity: 0; transition: opacity .25s, overlay .25s allow-discrete, display .25s allow-discrete; }
+.full[open] { opacity: 1; transition: none; }
 #skipped[open] :is(h1, p, button) { animation: appear .4s 1.3s backwards; }
+#finale[open] :is(h1, p, button) { animation: appear .4s .5s backwards; }
+/* The mirror ball for everyone, and for the first three a cup below it that just touches it.
+   The crown makes the golden cup taller, so it needs more room. */
+.podium { position: relative; justify-self: center; width: 300px; height: 230px; }
+.podium[data-place="1"] { height: 351px; }
+.podium[data-place="2"], .podium[data-place="3"] { height: 321px; }
+.podium .disco { position: absolute; top: -30px; left: 20px; width: 260px; height: 260px; }
+.podium .cup { position: absolute; left: 40px; bottom: 0; width: 220px; height: auto; }
+.confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 @keyframes appear { from { opacity: 0; translate: 0 8px; } }
 dialog::backdrop { background: rgb(0 0 0 / 0); transition: background-color .25s, overlay .25s allow-discrete, display .25s allow-discrete; }
 dialog[open]::backdrop { background: rgb(0 0 0 / .55); }

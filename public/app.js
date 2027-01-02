@@ -1,6 +1,6 @@
 import { CATEGORIES, COLORS, FIRST_YEAR, IDLE_MINUTES, decades } from "/categories.js";
 import qrcode from "/qrcode.mjs";
-import { animate, replay } from "/animations.js";
+import { animate, replay, restart } from "/animations.js";
 
 const role = { "/host": "host", "/screen": "screen" }[location.pathname] ?? "player";
 // In the cloud anyone can start a game. The laptop's own server removes this mark from the page.
@@ -91,6 +91,7 @@ function leave() {
   sheet.close();
   choice.close();
   document.getElementById("skipped").close();
+  document.getElementById("finale").close();
   question.close("");
   if (role === "player") store.set("playerId", null);
   entry();
@@ -133,6 +134,14 @@ function receive(next) {
     replay(skipped.querySelector("canvas"), playing);
   }
   if (newRanking) send("ranking");
+  // The end of the game fills the screen once. The first three places get a cup and fireworks.
+  const finale = document.getElementById("finale");
+  if (next.phase !== "ended" || role === "screen") finale.close();
+  else if (newStep && !finale.open) {
+    sheet.close();
+    question.close("");
+    showFinale(finale, next);
+  }
   if (newStep) { drafts = {}; changing = false; }
   state = next;
   if (sheet.open) showMenu();
@@ -228,6 +237,19 @@ const rankTable = (ranking) => `<table><thead><tr><th></th><th>Spieler</th><th>B
     const mine = p.name === state.me?.name;
     return `<tr class="${mine ? "mine" : ""}"><td>${p.place}</td><td>${esc(p.name)}</td><td>${p.lines}</td><td>${p.hits}</td><td>${p.best}</td></tr>`;
   }).join("")}</tbody></table>`;
+
+function showFinale(finale, game) {
+  const mine = game.me && game.ranking.find((p) => p.name === game.me.name);
+  const won = mine && mine.place <= 3 && mine.hits > 0; // nobody celebrates a game without a right answer
+  finale.querySelector('[data-anim="trophy"]').hidden = finale.querySelector(".confetti").hidden = !won;
+  finale.querySelector(".podium").dataset.place = won ? mine.place : 0;
+  if (won) finale.querySelectorAll('[data-anim="trophy"], [data-anim="confetti"]').forEach((c) => { c.dataset.place = mine.place; });
+  document.getElementById("finaleTitle").textContent = won ? ["Du hast gewonnen!", "Platz 2, stark!", "Platz 3, aufs Treppchen!"][mine.place - 1] : "Das Spiel ist vorbei!";
+  document.getElementById("finaleText").textContent = won ? `Das Spiel ist vorbei. Glückwunsch, ${mine.name}!`
+    : mine ? `Du bist auf Platz ${mine.place} von ${game.ranking.length}. Danke fürs Mitspielen!` : "Danke fürs Mitspielen!";
+  open(finale);
+  restart(finale);
+}
 
 // ---------- questions before something is lost ----------
 const question = document.getElementById("question");
