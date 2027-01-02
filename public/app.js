@@ -1,5 +1,6 @@
 import { CATEGORIES, COLORS, FIRST_YEAR, IDLE_MINUTES, decades } from "/categories.js";
 import qrcode from "/qrcode.mjs";
+import { spinDiscoBall } from "/disco.js";
 
 const role = { "/host": "host", "/screen": "screen" }[location.pathname] ?? "player";
 // In the cloud anyone can start a game. The laptop's own server removes this mark from the page.
@@ -89,6 +90,7 @@ function leave() {
   document.getElementById("offline").hidden = true;
   sheet.close();
   choice.close();
+  document.getElementById("skipped").close();
   question.close("");
   if (role === "player") store.set("playerId", null);
   entry();
@@ -120,6 +122,14 @@ function receive(next) {
   const newRanking = sheet.open && !closeSheet && (newStep || state.players !== next.players);
   if (closeSheet) sheet.close();
   if (newStep) choice.close();
+  // Fills the screen, so nobody keeps guessing at a dropped song. The next one closes it.
+  const skipped = document.getElementById("skipped");
+  if (role !== "player" || !next.skipped) skipped.close();
+  else if (newStep && !skipped.open) {
+    sheet.close();
+    question.close("");
+    open(skipped);
+  }
   if (newRanking) send("ranking");
   if (newStep) { drafts = {}; changing = false; }
   state = next;
@@ -463,7 +473,7 @@ function entryScreen() {
 function playerScreen() {
   const { phase, me } = state;
   if (phase === "lobby") return `<h1>Du bist dabei, ${esc(me.name)}</h1>
-    <div class="panel waiting" role="status"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><h2>Bitte warte noch kurz</h2>
+    <div class="panel waiting" role="status"><canvas class="disco" width="440" height="440" aria-hidden="true"></canvas><h2>Bitte warte noch kurz</h2>
       <p>Noch treten Spieler bei. Sobald alle da sind, eröffnet die Spielleitung das Spiel.</p></div>
     <p class="quiet">Das ist dein Board:</p>${board()}${legend()}`;
   if (phase === "open") return `<h1>Der nächste Song läuft. Hör zu und rate mit.</h1>${tag()}${answerForm()}${board()}`;
@@ -520,7 +530,7 @@ function tvScreen() {
   else if (phase === "open") left = `<h1>Hör zu und rate mit</h1>${tag()}<h2>${state.answered} von ${state.players} haben geantwortet</h2>`;
   else if (phase === "locked") left = `<h1>Keine Antworten mehr</h1>${tag()}`;
   else if (phase === "reveal") left = `${tag()}${songPanel()}<h2>${state.correct} richtig</h2>`;
-  else left = `<h1>${state.bingos.length ? "Wir haben ein Bingo" : "Gleich kommt der nächste Song"}</h1>${bingoPanel()}${songPanel()}`;
+  else left = `<h1>${state.skipped ? "Runde übersprungen" : state.bingos.length ? "Wir haben ein Bingo" : "Gleich kommt der nächste Song"}</h1>${bingoPanel()}${songPanel()}`;
   return `<div class="split"><div>${left}</div>${invite}</div>`;
 }
 
@@ -529,6 +539,7 @@ function render() {
   // The laptop's master has no menu before entering a name: there is nothing in it yet.
   if (role === "player" || (role === "host" && (state.me || cloud))) html = MENU_BUTTON + html;
   show(html, `${state.turn} ${state.phase}`);
+  spinDiscoBall();
 }
 
 // ---------- input ----------

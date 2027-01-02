@@ -17,6 +17,13 @@
   <main id="app"><p class="quiet">Verbinde…</p></main>
   <dialog id="sheet" aria-label="Menü" tabindex="-1"></dialog>
   <dialog id="choice" tabindex="-1"></dialog>
+  <dialog id="skipped" tabindex="-1" aria-labelledby="skippedTitle">
+    <form method="dialog">
+      <h1 id="skippedTitle">Runde übersprungen</h1>
+      <p class="quiet">Die Spielleitung hat diese Runde abgebrochen. Sie wird nicht gewertet.</p>
+      <button class="main">Zurück zum Board</button>
+    </form>
+  </dialog>
   <dialog id="question" tabindex="-1" aria-labelledby="questionTitle" aria-describedby="questionText">
     <form method="dialog">
       <h2 id="questionTitle"></h2>

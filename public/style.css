@@ -151,6 +151,8 @@ dialog { translate: 0 100%; transition: translate .25s ease-out, overlay .25s al
 dialog[open] { translate: 0 0; }
 #question { translate: 0 0; scale: .95; opacity: 0; transition: scale .2s ease-out, opacity .2s, overlay .2s allow-discrete, display .2s allow-discrete; }
 #question[open] { scale: 1; opacity: 1; }
+#skipped { inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border-radius: 0; background: var(--bg); }
+#skipped form { min-height: 100%; max-width: 440px; margin: 0 auto; padding: 24px 24px calc(24px + env(safe-area-inset-bottom)); align-content: center; text-align: center; gap: 16px; }
 dialog::backdrop { background: rgb(0 0 0 / 0); transition: background-color .25s, overlay .25s allow-discrete, display .25s allow-discrete; }
 dialog[open]::backdrop { background: rgb(0 0 0 / .55); }
 /* A dropdown stays at its field: no sheet, nothing dimmed. Its place is set by the script. */
@@ -168,13 +170,9 @@ dialog[open]::backdrop { background: rgb(0 0 0 / .55); }
   position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; z-index: 2; pointer-events: none;
   background: #fff; color: var(--bg); padding: 12px 16px; border-radius: var(--r); font-size: 15px; font-weight: 600; box-shadow: 0 8px 24px rgb(0 0 0 / .4);
 }
-/* Something is still going on while everyone joins. */
-.waiting { justify-items: center; text-align: center; padding-block: 24px; }
-.dots { display: flex; gap: 8px; }
-.dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--text); animation: wait 1.2s ease-in-out infinite; }
-.dots i:nth-child(2) { animation-delay: .2s; }
-.dots i:nth-child(3) { animation-delay: .4s; }
-@keyframes wait { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+/* Something to watch while everyone joins. */
+.waiting { justify-items: center; text-align: center; padding-bottom: 8px; }
+.disco { width: 220px; height: 220px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* TV or projector */

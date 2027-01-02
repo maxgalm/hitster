@@ -63,11 +63,11 @@ test("the master can skip a turn until it is revealed, and nothing of it counts"
     say(host, "skip");
     assert.equal(room.game.phase, "idle");
     assert.equal(room.game.turn, 0);
-    assert.match(last(ann, "notice").message, /übersprungen/);
-    assert.equal(last(host, "notice"), undefined);
+    assert.equal(last(ann, "state").state.skipped, true);
   }
   say(host, "start", { color: "blue" });
   assert.equal(last(ann, "state").state.me.answer, null);
+  assert.equal(last(ann, "state").state.skipped, undefined);
   say(host, "lock");
   say(host, "reveal", { song: { title: "T" } });
   say(host, "skip");

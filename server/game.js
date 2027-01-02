@@ -102,6 +102,7 @@ export function startRound(game, { color, card = null, seconds = 0 }, now = Date
   const limit = Math.min(Math.max(Number(seconds) || 0, 0), 600);
   for (const p of Object.values(game.players)) Object.assign(p, { answer: null, correct: null, marked: false });
   game.turn++;
+  game.skipped = false;
   game.bingos = [];
   game.round = { color, category: game.categories[color], song: card, endsAt: limit ? now + limit * 1000 : null };
   game.phase = "open";
@@ -126,6 +127,7 @@ export function skip(game) {
   need(game.phase === "open" || game.phase === "locked", "Diese Runde lässt sich nicht mehr überspringen.");
   game.turn--;
   game.round = null;
+  game.skipped = true;
   game.phase = "idle";
 }
 
@@ -209,6 +211,7 @@ export function view(game, role, id, now = Date.now(), online = null) {
     role, phase, turn: game.turn, categories: game.categories,
     players: all.length, bingos: phase === "idle" || phase === "ended" ? game.bingos : [],
   };
+  if (phase === "idle" && game.skipped) out.skipped = true;
   if (round) {
     out.round = { color: round.color, category: round.category };
     if (phase === "open" && round.endsAt) out.round.msLeft = Math.max(0, round.endsAt - now);
